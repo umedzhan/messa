@@ -17,9 +17,19 @@ sealed interface Route {
     data class StoryArchive(val chatId: Long, val archive: Boolean) : Route
     data class Media(val chatId: Long, val messageId: Long) : Route
     data object Player : Route
+    data class WebApp(val chatId: Long, val botUserId: Long, val url: String, val keyboard: Boolean = false, val buttonText: String = "", val main: Boolean = false) : Route
     data class VideoNote(val chatId: Long, val topicId: Int) : Route
     data object Music : Route
     data object MyProfile : Route
+    data object ProfileColor : Route
+    data class ManageChat(val chatId: Long) : Route
+    data class ChatPermissions(val chatId: Long) : Route
+    data class ChatMembers(val chatId: Long, val mode: Int) : Route
+    data class InviteLinks(val chatId: Long) : Route
+    data class JoinRequests(val chatId: Long) : Route
+    data object Folders : Route
+    data class EditFolder(val id: Int) : Route
+    data object Proxy : Route
     data class FileView(val fileId: Int, val video: Boolean) : Route
     data class RichEditor(val chatId: Long, val topicId: Int) : Route
     data class Forward(val fromChatId: Long, val messageIds: List<Long>) : Route

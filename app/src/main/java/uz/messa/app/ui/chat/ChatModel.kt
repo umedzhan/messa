@@ -59,6 +59,8 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     var attachments by mutableStateOf<List<Attachment>>(emptyList())
     var selected by mutableStateOf(setOf<Long>())
     var menuFor by mutableStateOf(0L)
+    /** To'liq reaksiya tanlash oynasi qaysi xabar uchun. */
+    var reactPick by mutableStateOf<TdApi.Message?>(null)
     var highlight by mutableStateOf(0L)
     var pinned by mutableStateOf<TdApi.Message?>(null); private set
     var keyboard by mutableStateOf<TdApi.ReplyMarkupShowKeyboard?>(null); private set
@@ -67,6 +69,7 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     private var savedDraft: String? = null
     var initialText by mutableStateOf<TdApi.FormattedText?>(null)
     var searchIds by mutableStateOf<List<Long>>(emptyList()); private set
+    var searchResults by mutableStateOf<List<TdApi.Message>>(emptyList()); private set
 
     /** Bot hali yozayotgan (oqimli) javob. */
     var pending by mutableStateOf<TdApi.UpdatePendingMessage?>(null); private set
@@ -97,7 +100,7 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
                 unread > 5 && lastRead != 0L -> jump(lastRead, false)
                 else -> reload()
             }
-            loadPinned(); loadKeyboard()
+            loadPinned(); loadKeyboard(); loadBotInfo()
         }
     }
 
@@ -241,6 +244,33 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
 
     fun send(text: String) = send(plain(text.trim()))
 
+    /** Keyingi yuborish uchun bir martalik sozlama (ovozsiz, rejalashtirilgan). */
+    var nextOptions: TdApi.MessageSendOptions? = null
+    private fun opts() = nextOptions.also { nextOptions = null }
+    fun withOptions(silent: Boolean = false, at: Int = 0, online: Boolean = false, block: () -> Unit) {
+        val sched: TdApi.MessageSchedulingState? = when { online -> TdApi.MessageSchedulingStateSendWhenOnline(); at > 0 -> TdApi.MessageSchedulingStateSendAtDate(at, 0); else -> null }
+        nextOptions = TdApi.MessageSendOptions(null, silent, false, false, false, 0, false, sched, 0, 0, false)
+        block()
+        if (sched != null) { toasts.tryEmit(t(R.string.message_scheduled)); viewModelScope.launch { delay(600); loadScheduled() } }
+        nextOptions = null
+    }
+
+    // ---- Rejalashtirilgan xabarlar ----
+    var scheduled by mutableStateOf<List<TdApi.Message>>(emptyList()); private set
+    fun loadScheduled() = viewModelScope.launch { scheduled = td.tryOrNull(TdApi.GetChatScheduledMessages(chatId))?.messages?.toList().orEmpty() }
+    fun sendScheduledNow(m: TdApi.Message) = run { td.send(TdApi.EditMessageSchedulingState(chatId, m.id, null)); delay(400); loadScheduled() }
+    fun reschedule(m: TdApi.Message, at: Int) = run { td.send(TdApi.EditMessageSchedulingState(chatId, m.id, TdApi.MessageSchedulingStateSendAtDate(at, 0))); loadScheduled() }
+    fun deleteScheduled(m: TdApi.Message) = run { td.send(TdApi.DeleteMessages(chatId, longArrayOf(m.id), true)); loadScheduled() }
+
+    fun sendContact(u: TdApi.User) = post(TdApi.InputMessageContact(TdApi.Contact(u.phoneNumber, u.firstName, u.lastName, "", u.id)))
+    fun sendLiveLocation(lat: Double, lon: Double, period: Int) {
+        val reply = replyRef(); replyTo = null
+        run {
+            val m = td.send(TdApi.SendMessage(chatId, topicRef, reply, opts(), null, TdApi.InputMessageLiveLocation(TdApi.LiveLocation(TdApi.Location(lat, lon, 0.0), period, 0, 0))))
+            uz.messa.app.MessaApp.instance.live.track(m, period)
+        }
+    }
+
     fun send(text: TdApi.FormattedText) {
         val edit = editing
         if (edit != null) {
@@ -255,6 +285,7 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
         }
         val files = attachments
         val reply = replyRef()
+        val o = opts()
         attachments = emptyList(); replyTo = null
         if (files.isEmpty() && text.text.isBlank()) return
         run {
@@ -262,15 +293,15 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
             if (files.isEmpty()) {
                 // Telegram chegarasi 4096 belgi; uzun matn bo'laklarga bo'linadi
                 val parts = cap!!.text.length.let { if (it <= 4096) listOf(cap) else cap.text.chunked(4096).map { p -> plain(p) } }
-                parts.forEachIndexed { i, p -> td.send(TdApi.SendMessage(chatId, topicRef, if (i == 0) reply else null, null, null, TdApi.InputMessageText(p, null, true))) }
+                parts.forEachIndexed { i, p -> td.send(TdApi.SendMessage(chatId, topicRef, if (i == 0) reply else null, o, null, TdApi.InputMessageText(p, null, true))) }
             } else {
                 val contents = withContext(Dispatchers.IO) { files.mapIndexed { i, a -> content(a, if (i == 0) cap else null) } }
                 // Hujjatlar va media bitta albomga aralashtirilmaydi
                 val media = files.zip(contents)
                 media.groupBy { it.first.kind == Kind.File }.values.forEach { g ->
                     g.chunked(10).forEach { ch ->
-                        if (ch.size == 1) td.send(TdApi.SendMessage(chatId, topicRef, reply, null, null, ch[0].second))
-                        else td.send(TdApi.SendMessageAlbum(chatId, topicRef, reply, null, ch.map { it.second }.toTypedArray()))
+                        if (ch.size == 1) td.send(TdApi.SendMessage(chatId, topicRef, reply, o, null, ch[0].second))
+                        else td.send(TdApi.SendMessageAlbum(chatId, topicRef, reply, o, ch.map { it.second }.toTypedArray()))
                     }
                 }
             }
@@ -305,8 +336,9 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
 
     private fun post(c: TdApi.InputMessageContent) {
         val reply = replyRef()
+        val o = opts()
         replyTo = null
-        run { td.send(TdApi.SendMessage(chatId, topicRef, reply, null, null, c)) }
+        run { td.send(TdApi.SendMessage(chatId, topicRef, reply, o, null, c)) }
     }
 
     private var lastTyping = 0L
@@ -340,34 +372,108 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     fun clearHistory(revoke: Boolean) = run { td.send(TdApi.DeleteChatHistory(chatId, false, revoke)); reload() }
     fun transcribe(m: TdApi.Message) = run { td.send(TdApi.RecognizeSpeech(chatId, m.id)) }
 
+    /** Ekran bajaradigan bot amallari (mini-ilova, parol, to'lov, tanlash). */
+    val botEvents = MutableSharedFlow<uz.messa.app.ui.bot.BotEvent>(extraBufferCapacity = 8)
+    var botInfo by mutableStateOf<TdApi.BotInfo?>(null); private set
+    val botUserId: Long get() = chat?.let { c -> store.user(c)?.takeIf { it.type is TdApi.UserTypeBot }?.id } ?: 0L
+
     fun press(m: TdApi.Message, t: TdApi.InlineKeyboardButtonType, open: (Link) -> Unit) {
+        val bot = if (m.viaBotUserId != 0L) m.viaBotUserId else (m.senderId as? TdApi.MessageSenderUser)?.userId ?: botUserId
+        val username = store.users[bot]?.usernames?.activeUsernames?.firstOrNull().orEmpty()
         when (t) {
             is TdApi.InlineKeyboardButtonTypeUrl -> open(Link.Url(t.url))
             is TdApi.InlineKeyboardButtonTypeLoginUrl -> open(Link.Url(t.url))
             is TdApi.InlineKeyboardButtonTypeCopyText -> open(Link.Copy(t.text))
             is TdApi.InlineKeyboardButtonTypeUser -> open(Link.User(t.userId))
+            is TdApi.InlineKeyboardButtonTypeWebApp -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.WebApp(bot, t.url))
+            is TdApi.InlineKeyboardButtonTypeSwitchInline -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.InlineQuery("@$username ${t.query}"))
+            is TdApi.InlineKeyboardButtonTypeCallbackWithPassword -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Password(m.id, t.data))
+            is TdApi.InlineKeyboardButtonTypeBuy -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Pay(TdApi.InputInvoiceMessage(chatId, m.id)))
             is TdApi.InlineKeyboardButtonTypeDisabled -> Unit
-            is TdApi.InlineKeyboardButtonTypeCallback -> run {
-                val a = td.send(TdApi.GetCallbackQueryAnswer(chatId, m.id, TdApi.CallbackQueryPayloadData(t.data)))
-                if (a.text.isNotEmpty()) toasts.tryEmit(a.text)
-                if (a.url.isNotEmpty()) open(Link.Url(a.url))
-            }
+            is TdApi.InlineKeyboardButtonTypeCallback -> answer(m.id, TdApi.CallbackQueryPayloadData(t.data), open)
+            is TdApi.InlineKeyboardButtonTypeCallbackGame -> (m.content as? TdApi.MessageGame)?.let { answer(m.id, TdApi.CallbackQueryPayloadGame(it.game.shortName), open) }
             else -> toasts.tryEmit(t(R.string.this_button_type_is_not_supported_yet))
         }
     }
+
+    fun answer(messageId: Long, payload: TdApi.CallbackQueryPayload, open: (Link) -> Unit) = run {
+        val a = td.send(TdApi.GetCallbackQueryAnswer(chatId, messageId, payload))
+        if (a.text.isNotEmpty()) toasts.tryEmit(a.text)
+        if (a.url.isNotEmpty()) open(Link.Url(a.url))
+    }
+
+    /** Pastki (reply) klaviatura tugmasi. */
+    fun keyboardPress(b: TdApi.KeyboardButton) {
+        val source = TdApi.KeyboardButtonSourceMessage(chatId, chat?.replyMarkupMessageId ?: 0)
+        when (val k = b.type) {
+            is TdApi.KeyboardButtonTypeText -> send(b.text)
+            is TdApi.KeyboardButtonTypeRequestPhoneNumber -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.SharePhone())
+            is TdApi.KeyboardButtonTypeRequestLocation -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Location)
+            is TdApi.KeyboardButtonTypeRequestPoll -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Poll)
+            is TdApi.KeyboardButtonTypeRequestUsers -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.PickUsers(k, source))
+            is TdApi.KeyboardButtonTypeRequestChat -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.PickChat(k, source))
+            is TdApi.KeyboardButtonTypeWebApp -> botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.WebApp(botUserId, k.url, keyboard = true, buttonText = b.text))
+            else -> toasts.tryEmit(t(R.string.this_button_type_is_not_supported_yet))
+        }
+    }
+
+    fun sharePhone() = store.me?.let { me -> post(TdApi.InputMessageContact(TdApi.Contact(me.phoneNumber, me.firstName, me.lastName, "", me.id))) }
+    fun shareUsers(e: uz.messa.app.ui.bot.BotEvent.PickUsers, ids: List<Long>) = run { td.send(TdApi.ShareUsersWithBot(e.source, e.button.id, ids.toLongArray(), false)) }
+    fun shareChat(e: uz.messa.app.ui.bot.BotEvent.PickChat, id: Long) = run { td.send(TdApi.ShareChatWithBot(e.source, e.button.id, id, false)) }
+
+    // ---- "@bot so'rov" inline rejimi ----
+    var inline by mutableStateOf<TdApi.InlineQueryResults?>(null); private set
+    private var inlineJob: Job? = null
+    private val inlineBots = HashMap<String, Long>()
+    private val inlineRe = Regex("""^@(\w{4,32})\s([\s\S]*)$""")
+
+    fun inlineQuery(text: String) {
+        inlineJob?.cancel()
+        val m = inlineRe.find(text)
+        if (m == null) { inline = null; return }
+        val name = m.groupValues[1]; val q = m.groupValues[2]
+        inlineJob = viewModelScope.launch {
+            delay(300)
+            val id = inlineBots[name] ?: run {
+                val u = td.tryOrNull(TdApi.SearchPublicChat(name))?.let { store.user(it) }
+                (if ((u?.type as? TdApi.UserTypeBot)?.isInline == true) u.id else 0L).also { inlineBots[name] = it }
+            }
+            inlineBotId = id
+            inline = if (id == 0L) null else td.tryOrNull(TdApi.GetInlineQueryResults(id, chatId, null, q, ""))
+        }
+    }
+
+    var inlineBotId = 0L; private set
+
+    /** Natijalar ustidagi "botni boshlash" tugmasi: bot bilan shaxsiy chat ochiladi va /start parametr yuboriladi. */
+    fun startInlineBot(parameter: String) = run {
+        val c = td.send(TdApi.CreatePrivateChat(inlineBotId, false))
+        td.send(TdApi.SendBotStartMessage(inlineBotId, c.id, parameter))
+        botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.OpenChat(c.id))
+    }
+
+    fun sendInline(r: TdApi.InlineQueryResult) {
+        val res = inline ?: return
+        inline = null; inlineJob?.cancel()
+        val reply = replyRef(); replyTo = null
+        run { td.send(TdApi.SendInlineQueryResultMessage(chatId, topicRef, reply, null, res.inlineQueryId, uz.messa.app.ui.bot.resultId(r), false)) }
+    }
+
+    fun loadBotInfo() = viewModelScope.launch { if (botUserId != 0L) botInfo = td.tryOrNull(TdApi.GetUserFullInfo(botUserId))?.botInfo }
 
     /** Yuklangan xabarlardan, eskidan yangiga. */
     fun audioQueue(): List<Track> = msgs.reversed().mapNotNull { x -> (x.m.content as? TdApi.MessageAudio)?.let { Track.of(it.audio, "a${x.m.chatId}_${x.id}_") } }
     fun voiceQueue(from: Long): List<Track> = msgs.reversed().filter { it.id >= from }.mapNotNull { x -> (x.m.content as? TdApi.MessageVoiceNote)?.let { Track.of(it.voiceNote, "v${x.m.chatId}_${x.id}", store.senderName(x.m.senderId)) } }
 
-    fun search(q: String) {
-        if (q.isBlank()) { searchIds = emptyList(); return }
+    fun search(q: String, filter: TdApi.SearchMessagesFilter? = null, sender: TdApi.MessageSender? = null) {
+        if (q.isBlank() && filter == null && sender == null) { searchIds = emptyList(); searchResults = emptyList(); return }
         run {
-            searchIds = td.send(TdApi.SearchChatMessages(chatId, topicRef, q.trim(), null, 0, 0, 100, null)).messages.map { it.id }
+            val r = td.send(TdApi.SearchChatMessages(chatId, topicRef, q.trim(), sender, 0, 0, 100, filter)).messages.toList()
+            searchResults = r; searchIds = r.map { it.id }
             searchIds.firstOrNull()?.let { jump(it, true) } ?: toasts.tryEmit(t(R.string.not_found))
         }
     }
-    fun clearSearch() { searchIds = emptyList() }
+    fun clearSearch() { searchIds = emptyList(); searchResults = emptyList() }
 
     fun saveDraft(f: TdApi.FormattedText) {
         if (editing != null) return

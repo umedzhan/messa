@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import uz.messa.app.td.preview
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -177,6 +179,8 @@ fun ChatScreen(route: Route.Chat) {
             else model.items.indexOfFirst { i -> i is ChatItem.Bubble && i.msgs.any { it.id == id } || i is ChatItem.Service && i.msg.id == id }.takeIf { it >= 0 }?.let { list.scrollToItem(it, -300) }
         }
     }
+    BotHost(model, text, links)
+    model.reactPick?.let { m -> ReactionPickerSheet(m, model) { model.reactPick = null } }
     LaunchedEffect(model.highlight) { if (model.highlight != 0L) { delay(1600); model.highlight = 0 } }
     // Ko'rilganlarni belgilash va sahifalash
     LaunchedEffect(model, list) {
@@ -377,19 +381,81 @@ private fun TtlDialog(chat: TdApi.Chat, done: (Int) -> Unit) {
 
 @Composable
 private fun SearchBarRow(model: ChatModel, close: () -> Unit) {
+    val app = LocalContext.current.messa
     var q by remember { mutableStateOf("") }
     var pos by remember { mutableIntStateOf(0) }
-    LaunchedEffect(q) { delay(350); pos = 0; model.search(q) }
-    TopAppBar(
-        { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search_in_chat)) }, singleLine = true, shape = CircleShape) },
-        navigationIcon = { BackButton(close) },
-        actions = {
-            if (model.searchIds.isNotEmpty()) {
-                Text("${pos + 1}/${model.searchIds.size}", style = MaterialTheme.typography.labelLarge)
-                IcButton(R.drawable.ic_keyboard_arrow_up, t(R.string.previous), enabled = pos < model.searchIds.lastIndex) { pos++; model.jump(model.searchIds[pos], true) }
-                IcButton(R.drawable.ic_keyboard_arrow_down, t(R.string.next), enabled = pos > 0) { pos--; model.jump(model.searchIds[pos], true) }
+    var filter by remember { mutableIntStateOf(0) }
+    var sender by remember { mutableStateOf<TdApi.MessageSender?>(null) }
+    var pickSender by remember { mutableStateOf(false) }
+    var list by remember { mutableStateOf(false) }
+    val filters = listOf<Pair<String, () -> TdApi.SearchMessagesFilter?>>(
+        t(R.string.all) to { null }, t(R.string.photos) to { TdApi.SearchMessagesFilterPhoto() }, t(R.string.videos) to { TdApi.SearchMessagesFilterVideo() },
+        t(R.string.files) to { TdApi.SearchMessagesFilterDocument() }, t(R.string.links) to { TdApi.SearchMessagesFilterUrl() }, t(R.string.voice) to { TdApi.SearchMessagesFilterVoiceNote() },
+        t(R.string.music) to { TdApi.SearchMessagesFilterAudio() }, "GIF" to { TdApi.SearchMessagesFilterAnimation() }, t(R.string.round_video) to { TdApi.SearchMessagesFilterVideoNote() },
+        t(R.string.mentions) to { TdApi.SearchMessagesFilterMention() }, t(R.string.pinned) to { TdApi.SearchMessagesFilterPinned() },
+    )
+    LaunchedEffect(q, filter, sender) { delay(350); pos = 0; model.search(q, filters[filter].second(), sender) }
+    val group = model.chat?.type.let { it is TdApi.ChatTypeBasicGroup || it is TdApi.ChatTypeSupergroup }
+    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+        TopAppBar(
+            { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search_in_chat)) }, singleLine = true, shape = CircleShape) },
+            navigationIcon = { BackButton(close) },
+            actions = {
+                if (model.searchIds.isNotEmpty()) {
+                    Text("${pos + 1}/${model.searchIds.size}", style = MaterialTheme.typography.labelLarge)
+                    IcButton(R.drawable.ic_keyboard_arrow_up, t(R.string.previous), enabled = pos < model.searchIds.lastIndex) { pos++; model.jump(model.searchIds[pos], true) }
+                    IcButton(R.drawable.ic_keyboard_arrow_down, t(R.string.next), enabled = pos > 0) { pos--; model.jump(model.searchIds[pos], true) }
+                    IcButton(R.drawable.ic_menu, t(R.string.results_list), tint = if (list) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) { list = !list }
+                }
+            },
+        )
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (group) item("from") {
+                androidx.compose.material3.FilterChip(sender != null, { if (sender != null) sender = null else pickSender = true }, {
+                    Text(sender?.let { t(R.string.from_x, app.store.senderName(it)) } ?: t(R.string.from_whom), maxLines = 1)
+                }, leadingIcon = { Ic(R.drawable.ic_person, null, Modifier.size(18.dp)) }, trailingIcon = if (sender != null) ({ Ic(R.drawable.ic_close, null, Modifier.size(16.dp)) }) else null)
+            }
+            items(filters.size) { i -> androidx.compose.material3.FilterChip(filter == i, { filter = i }, { Text(filters[i].first) }) }
+        }
+        if (list && model.searchResults.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+            items(model.searchResults.size) { i ->
+                val m = model.searchResults[i]
+                Row(Modifier.fillMaxWidth().clickable { pos = i; list = false; model.jump(m.id, true) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(app.store.senderName(m.senderId), style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                        Text(app.store.preview(m.content), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(Fmt.full(m.date), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (pickSender) MemberPicker(model.chatId, { pickSender = false }) { sender = it; pickSender = false }
+}
+
+/** Guruh a'zolaridan birini tanlash (qidiruv bilan). */
+@Composable
+fun MemberPicker(chatId: Long, close: () -> Unit, pick: (TdApi.MessageSender) -> Unit) {
+    val app = LocalContext.current.messa
+    var q by remember { mutableStateOf("") }
+    val members by produceState<List<TdApi.ChatMember>>(emptyList(), q) { delay(250); value = app.td.tryOrNull(TdApi.SearchChatMembers(chatId, q, 50, null))?.members?.toList().orEmpty() }
+    AlertDialog(
+        close, title = { Text(t(R.string.from_whom)) },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search)) }, singleLine = true, shape = CircleShape)
+                LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
+                    items(members.size) { i ->
+                        val mb = members[i]
+                        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { pick(mb.memberId) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            uz.messa.app.ui.common.SenderAvatar(mb.memberId, 36.dp)
+                            Text(app.store.senderName(mb.memberId), Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         },
+        confirmButton = {}, dismissButton = { TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
     )
 }
 
@@ -541,6 +607,7 @@ private fun MessageMenu(m: TdApi.Message, msgs: List<Msg>, model: ChatModel, a: 
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 2.dp) {
             Row(Modifier.widthIn(max = 280.dp).horizontalScroll(rememberScrollState()).padding(6.dp)) {
                 reactions.take(24).forEach { r -> Box(Modifier.size(42.dp).clip(MaterialShapes.Cookie9Sided.toShape()).clickable { model.menuFor = 0; model.react(m, r.type) }, Alignment.Center) { ReactionGlyph(r.type, 26) } }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).clickable { model.menuFor = 0; model.reactPick = m }, Alignment.Center) { Ic(R.drawable.ic_add, t(R.string.more_reactions), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
             }
         }
     }))

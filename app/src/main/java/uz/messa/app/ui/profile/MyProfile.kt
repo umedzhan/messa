@@ -98,7 +98,9 @@ fun MyProfileScreen() {
     val me = app.store.me ?: return
     var sheet by remember { mutableStateOf(false) }
     var spin by remember { mutableStateOf(false) }
-    val info by produceState<TdApi.UserFullInfo?>(null, me.id) { value = app.td.tryOrNull(TdApi.GetUserFullInfo(me.id)) }
+    var birth by remember { mutableStateOf(false) }
+    var infoV by remember { mutableIntStateOf(0) }
+    val info by produceState<TdApi.UserFullInfo?>(null, me.id, infoV) { value = app.td.tryOrNull(TdApi.GetUserFullInfo(me.id)) }
     val stories by produceState<List<TdApi.Story>>(emptyList(), me.id) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(me.id, 0, 30))?.stories?.toList().orEmpty() }
     val status = me.emojiStatus
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
@@ -112,19 +114,26 @@ fun MyProfileScreen() {
         topBar = { TopAppBar({ androidx.compose.animation.AnimatedVisibility(collapsed) { Row(verticalAlignment = Alignment.CenterVertically) { uz.messa.app.ui.common.UserAvatar(me, 36.dp); Text(me.name(), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1) } } }, navigationIcon = { BackButton { nav.back() } }, actions = { TextButton({ nav.go(Route.EditProfile) }, ButtonDefaults.shapes()) { Text(t(R.string.edit)) } }, scrollBehavior = sb, colors = TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)) },
     ) { p ->
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = p.calculateTopPadding(), bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, spin)
-            val rot by animateFloatAsState(if (spin) 60f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(Modifier.size(168.dp).rotate(rot).clip(shape).clickable { spin = !spin }) { AvatarImage(me.profilePhoto?.big, me.profilePhoto?.minithumbnail, me.name(), me.id, 168.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot)) }
-                Box(Modifier.size(52.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary).clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
+            val look = userLook(me)
+            val onLook = look?.onColor()
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.extraLarge)) {
+                look?.let { ProfileBackdrop(it, Modifier.matchParentSize(), 100.dp) }
+                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, spin)
+                    val rot by animateFloatAsState(if (spin) 60f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Box(Modifier.size(168.dp).rotate(rot).clip(shape).clickable { spin = !spin }) { AvatarImage(me.profilePhoto?.big, me.profilePhoto?.minithumbnail, me.name(), me.id, 168.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot)) }
+                        Box(Modifier.size(52.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary).clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(me.name(), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
+                        val id = status.emojiId()
+                        if (id != 0L) Box(Modifier.padding(start = 8.dp).size(34.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) }
+                    }
+                    Text(if (me.isPremium) "Telegram Premium" else t(R.string.online), color = onLook?.copy(alpha = .85f) ?: MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+                }
             }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(me.name(), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
-                val id = status.emojiId()
-                if (id != 0L) Box(Modifier.padding(start = 8.dp).size(34.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) }
-            }
-            Text(if (me.isPremium) "Telegram Premium" else t(R.string.online), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(20.dp))
             ButtonGroup({}, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 customItem({
@@ -143,9 +152,12 @@ fun MyProfileScreen() {
                     add(Row3("+${me.phoneNumber}", t(R.string.phone), R.drawable.ic_call) { context.copyText("+${me.phoneNumber}") })
                     me.usernames?.activeUsernames?.firstOrNull()?.let { u -> add(Row3("@$u", t(R.string.username_copy_link), R.drawable.ic_alternate_email) { context.copyText("https://t.me/$u") }) }
                     add(Row3(info?.bio?.text?.ifEmpty { null } ?: t(R.string.write_about_yourself), t(R.string.bio), R.drawable.ic_info) { nav.go(Route.EditProfile) })
-                    info?.birthdate?.let { b -> add(Row3("${b.day}.${"%02d".format(b.month)}${if (b.year > 0) ".${b.year}" else ""}", t(R.string.birthday), R.drawable.ic_calendar_month) {}) }
+                    add(Row3(t(R.string.profile_look), t(R.string.profile_look_sub), R.drawable.ic_palette) { nav.go(Route.ProfileColor) })
+                    val b = info?.birthdate
+                    add(Row3(b?.let { "${it.day}.${"%02d".format(it.month)}${if (it.year > 0) ".${it.year}" else ""}" } ?: t(R.string.add_birthday), t(R.string.birthday), R.drawable.ic_calendar_month) { if (info != null) birth = true })
                 },
             )
+            Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.bot.GiftsRow(TdApi.MessageSenderUser(me.id), mine = true) }
             if (stories.isNotEmpty()) {
                 SectionTitle(t(R.string.stories_on_profile), Modifier.fillMaxWidth())
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -155,6 +167,42 @@ fun MyProfileScreen() {
         }
     }
     if (sheet) EmojiStatusSheet(status) { sheet = false }
+    if (birth) BirthdateDialog(info?.birthdate, { birth = false }) { d ->
+        birth = false
+        scope.launch { try { app.td.send(TdApi.SetBirthdate(d)); infoV++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
+    }
+}
+
+/** Tug'ilgan kun: sana tanlash, yilni ko'rsatmaslik va o'chirish. Kim ko'rishi - Maxfiylik sozlamalarida. */
+@Composable
+fun BirthdateDialog(current: TdApi.Birthdate?, close: () -> Unit, save: (TdApi.Birthdate?) -> Unit) {
+    val utc = java.util.TimeZone.getTimeZone("UTC")
+    val now = java.util.Calendar.getInstance(utc)
+    val init = current?.let { b -> java.util.Calendar.getInstance(utc).apply { clear(); set(if (b.year > 0) b.year else 2000, b.month - 1, b.day) }.timeInMillis }
+    val state = androidx.compose.material3.rememberDatePickerState(init, yearRange = 1900..now.get(java.util.Calendar.YEAR), selectableDates = object : androidx.compose.material3.SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= now.timeInMillis
+    })
+    var year by remember { mutableStateOf(current?.year?.let { it > 0 } ?: true) }
+    androidx.compose.material3.DatePickerDialog(
+        close,
+        confirmButton = {
+            Button({
+                val c = java.util.Calendar.getInstance(utc).apply { timeInMillis = state.selectedDateMillis ?: return@Button }
+                save(TdApi.Birthdate(c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH) + 1, if (year) c.get(java.util.Calendar.YEAR) else 0))
+            }, ButtonDefaults.shapes(), enabled = state.selectedDateMillis != null) { Text(t(R.string.save)) }
+        },
+        dismissButton = {
+            Row {
+                if (current != null) TextButton({ save(null) }, ButtonDefaults.shapes()) { Text(t(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) }
+            }
+        },
+    ) {
+        androidx.compose.material3.DatePicker(state, title = { Text(t(R.string.birthday), Modifier.padding(start = 24.dp, top = 16.dp)) })
+        Row(Modifier.fillMaxWidth().clickable { year = !year }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(year, { year = it }); Text(t(R.string.show_birth_year))
+        }
+    }
 }
 
 private val DURATIONS get() = listOf(0 to t(R.string.forever), 3600 to t(R.string.n_1_hour), 8 * 3600 to t(R.string.n_8_hours), 86400 to t(R.string.n_1_day), 7 * 86400 to t(R.string.n_1_week))

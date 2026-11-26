@@ -35,8 +35,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -161,7 +163,8 @@ fun Composer(model: ChatModel, field: EmojiField) {
     var recording by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
 
-    LaunchedEffect(text) { var first = true; snapshotFlow { text.text.toString() }.collect { field.sync(); if (!first && it.isNotEmpty() && model.editing == null) model.typing(); first = false } }
+    LaunchedEffect(text) { var first = true; snapshotFlow { text.text.toString() }.collect { field.sync(); model.inlineQuery(it); if (!first && it.isNotEmpty() && model.editing == null) model.typing(); first = false } }
+    var commands by remember { mutableStateOf(false) }
 
     // 0 - ovoz, 1 - dumaloq video. Bosish almashtiradi, bosib turish yozadi
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -203,6 +206,11 @@ fun Composer(model: ChatModel, field: EmojiField) {
         field.clear()
         model.send(s)
     }
+    var sendMenu by remember { mutableStateOf(false) }
+    var schedule by remember { mutableStateOf(false) }
+    var scheduledList by remember { mutableStateOf(false) }
+    LaunchedEffect(model) { model.loadScheduled() }
+    fun sendWith(silent: Boolean = false, at: Int = 0, online: Boolean = false) { val s = field.formatted(); field.clear(); model.withOptions(silent, at, online) { model.send(s) } }
 
     val nav = LocalNav.current
     val canSend = text.text.isNotBlank() || model.attachments.isNotEmpty() || model.editing != null
@@ -235,6 +243,14 @@ fun Composer(model: ChatModel, field: EmojiField) {
                 }
             }
         }
+        model.inline?.let { r ->
+            if (!active) uz.messa.app.ui.bot.InlineResults(r, { field.clear(); model.sendInline(it) }) { b ->
+                when (val ty = b.type) {
+                    is TdApi.InlineQueryResultsButtonTypeWebApp -> model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.WebApp(model.inlineBotId, ty.url, keyboard = true))
+                    is TdApi.InlineQueryResultsButtonTypeStartBot -> model.startInlineBot(ty.parameter)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             if (active) HorizontalFloatingToolbar(
                 true, Modifier.weight(1f), colors = toolbarColors, shape = RoundedCornerShape(32.dp), expandedShadowElevation = 3.dp,
@@ -248,8 +264,14 @@ fun Composer(model: ChatModel, field: EmojiField) {
             }
             else HorizontalFloatingToolbar(
                 true, Modifier.weight(1f), colors = toolbarColors, shape = RoundedCornerShape(32.dp), expandedShadowElevation = 3.dp, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                leadingContent = { IcButton(R.drawable.ic_add, t(R.string.attach), enabled = model.editing == null) { sheet = true } },
+                leadingContent = {
+                    val menu = model.botInfo?.menuButton
+                    if (menu != null && model.botUserId != 0L && text.text.isEmpty()) IcButton(R.drawable.ic_auto_awesome, menu.text, tint = c.primary) { model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.WebApp(model.botUserId, menu.url, main = false)) }
+                    else if (model.botInfo?.commands?.isNotEmpty() == true && text.text.isEmpty()) IcButton(R.drawable.ic_menu, t(R.string.bot_commands), tint = c.primary) { commands = true }
+                    IcButton(R.drawable.ic_add, t(R.string.attach), enabled = model.editing == null) { sheet = true }
+                },
                 trailingContent = {
+                    if (model.scheduled.isNotEmpty() && text.text.isEmpty()) IcButton(R.drawable.ic_schedule, t(R.string.scheduled_messages), tint = c.primary) { scheduledList = true }
                     if (model.keyboard != null) IcButton(R.drawable.ic_dialpad, t(R.string.bot_keyboard), tint = if (bot) c.primary else c.onSurfaceVariant) { bot = !bot; panel = false; if (bot) keyboard?.hide() }
                     IcButton(if (panel) R.drawable.ic_keyboard else R.drawable.ic_mood, t(R.string.emoji_and_stickers), tint = if (panel) c.primary else c.onSurfaceVariant) { panel = !panel; bot = false; if (panel) keyboard?.hide() else keyboard?.show() }
                 },
@@ -283,8 +305,15 @@ fun Composer(model: ChatModel, field: EmojiField) {
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (sendNow || lockedNow) {
-                                if (waitForUpOrCancellation() != null) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (lockedNow) stopRec(true) else doSend() }
+                            if (lockedNow) {
+                                if (waitForUpOrCancellation() != null) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); stopRec(true) }
+                                return@awaitEachGesture
+                            }
+                            if (sendNow) {
+                                // Bosib turish - yuborish menyusi (ovozsiz, rejalashtirish)
+                                val tap = withTimeoutOrNull(400) { waitForUpOrCancellation() }
+                                if (tap != null) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); doSend() }
+                                else if (model.editing == null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); sendMenu = true; waitForUpOrCancellation() }
                                 return@awaitEachGesture
                             }
                             val up = withTimeoutOrNull(220) { waitForUpOrCancellation() }
@@ -310,6 +339,7 @@ fun Composer(model: ChatModel, field: EmojiField) {
                     transitionSpec = { (scaleIn(fabSpec) + fadeIn()).togetherWith(scaleOut() + fadeOut()) },
                 ) { st -> Ic(when (st) { 2 -> R.drawable.ic_check; 1 -> R.drawable.ic_send_fill; 3 -> if (mode == 1) R.drawable.ic_videocam else R.drawable.ic_mic_fill; 4 -> R.drawable.ic_videocam; else -> R.drawable.ic_mic_fill }, null, tint = if (active) c.onError else c.onPrimary) }
             }
+            SendMenu(sendMenu, model, { sendMenu = false }, { sendMenu = false; sendWith(silent = true) }, { sendMenu = false; schedule = true }, { sendMenu = false; sendWith(online = true) })
         }
         if (active && !locked) Row(Modifier.fillMaxWidth().padding(end = 24.dp), Arrangement.End) { Ic(R.drawable.ic_lock, t(R.string.slide_up_to_lock), Modifier.offset(y = (-96).dp).size(22.dp), c.onSurfaceVariant) }
         AnimatedVisibility(bot && model.keyboard != null) { Surface(color = c.surfaceContainer) { model.keyboard?.let { k -> BotKeyboard(k, model) { if (k.oneTime) bot = false } } } }
@@ -338,12 +368,46 @@ fun Composer(model: ChatModel, field: EmojiField) {
         }
     }
     if (sheet) AttachSheet(model) { sheet = false }
+    if (schedule) ScheduleDialog({ schedule = false }) { at -> schedule = false; sendWith(at = at) }
+    if (scheduledList) ScheduledSheet(model) { scheduledList = false }
+    if (commands) BotCommandsSheet(model.botInfo?.commands.orEmpty(), { commands = false }) { model.send("/$it"); commands = false }
+}
+
+@Composable
+private fun BotCommandsSheet(list: Array<out TdApi.BotCommand>, close: () -> Unit, pick: (String) -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(close) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(bottom = 24.dp)) {
+            items(list.size) { i ->
+                val cmd = list[i]
+                Column(Modifier.fillMaxWidth().clickable { pick(cmd.command) }.padding(horizontal = 24.dp, vertical = 12.dp)) {
+                    Text("/" + cmd.command, style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
+                    if (cmd.description.isNotEmpty()) Text(cmd.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun BotKeyboard(k: TdApi.ReplyMarkupShowKeyboard, model: ChatModel, used: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp)) {
-        k.rows.forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { row.forEach { b -> FilledTonalButton({ if (b.type is TdApi.KeyboardButtonTypeText) { model.send(b.text); used() } else model.toasts.tryEmit(t(R.string.this_button_type_is_not_supported_yet)) }, ButtonDefaults.shapes(), Modifier.weight(1f)) { Text(b.text, maxLines = 2) } } } }
+    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).then(Modifier.verticalScroll(rememberScrollState())).padding(8.dp), Arrangement.spacedBy(4.dp)) {
+        k.rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                row.forEach { b ->
+                    val kind = when (b.type) {
+                        is TdApi.KeyboardButtonTypeWebApp -> R.drawable.ic_auto_awesome
+                        is TdApi.KeyboardButtonTypeRequestLocation -> R.drawable.ic_location_on
+                        is TdApi.KeyboardButtonTypeRequestPhoneNumber -> R.drawable.ic_call
+                        is TdApi.KeyboardButtonTypeRequestPoll -> R.drawable.ic_poll
+                        is TdApi.KeyboardButtonTypeRequestUsers, is TdApi.KeyboardButtonTypeRequestChat -> R.drawable.ic_person
+                        else -> null
+                    }
+                    uz.messa.app.ui.bot.BotButton({ Text(b.text, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, b.iconCustomEmojiId, b.style, kind, true, Modifier.weight(1f)) {
+                        model.keyboardPress(b); if (b.type is TdApi.KeyboardButtonTypeText) used()
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -377,7 +441,9 @@ private fun AttachSheet(model: ChatModel, close: () -> Unit) {
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) add(it, true) }
     var camPath by rememberSaveable { mutableStateOf("") }
     val cam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) { model.attachments = model.attachments + Attachment(File(camPath), Kind.Photo, "rasm.jpg"); close() } }
-    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) locate(context) { la, lo -> model.sendLocation(la, lo) } else context.toast(t(R.string.location_permission_denied)); close() }
+    var place by remember { mutableStateOf(false) }
+    var contact by remember { mutableStateOf(false) }
+    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) place = true else { context.toast(t(R.string.location_permission_denied)); close() } }
     data class T(val name: String, val icon: Int, val shape: androidx.graphics.shapes.RoundedPolygon, val f: () -> Unit)
     val tiles = listOf(
         T(t(R.string.gallery), R.drawable.ic_image, MaterialShapes.Cookie9Sided) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -391,6 +457,7 @@ private fun AttachSheet(model: ChatModel, close: () -> Unit) {
         T(t(R.string.round_video), R.drawable.ic_videocam, MaterialShapes.Circle) { close(); nav.go(Route.VideoNote(model.chatId, model.topicId)) },
         T(t(R.string.rich_message_2), R.drawable.ic_auto_awesome, MaterialShapes.Flower) { close(); nav.go(Route.RichEditor(model.chatId, model.topicId)) },
         T(t(R.string.poll), R.drawable.ic_poll, MaterialShapes.Sunny) { poll = true },
+        T(t(R.string.contact), R.drawable.ic_person, MaterialShapes.Cookie6Sided) { contact = true },
     )
     ModalBottomSheet(close) {
         LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -403,10 +470,16 @@ private fun AttachSheet(model: ChatModel, close: () -> Unit) {
         }
     }
     if (poll) PollDialog({ poll = false }) { q, o, a, mu -> model.sendPoll(q, o, a, mu); poll = false; close() }
+    if (place) LocationDialog({ place = false; close() }) { live ->
+        place = false
+        locate(context) { la, lo -> if (live > 0) model.sendLiveLocation(la, lo, live) else model.sendLocation(la, lo) }
+        close()
+    }
+    if (contact) ContactPicker({ contact = false }) { u -> contact = false; model.sendContact(u); close() }
 }
 
 @SuppressLint("MissingPermission")
-private fun locate(context: Context, done: (Double, Double) -> Unit) {
+internal fun locate(context: Context, done: (Double, Double) -> Unit) {
     val lm = context.getSystemService(LocationManager::class.java)
     val p = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return context.toast(t(R.string.location_services_are_off))
     runCatching {
@@ -416,7 +489,7 @@ private fun locate(context: Context, done: (Double, Double) -> Unit) {
 }
 
 @Composable
-private fun PollDialog(close: () -> Unit, send: (String, List<String>, Boolean, Boolean) -> Unit) {
+internal fun PollDialog(close: () -> Unit, send: (String, List<String>, Boolean, Boolean) -> Unit) {
     var q by remember { mutableStateOf("") }
     val o = remember { mutableStateListOf("", "") }
     var anon by remember { mutableStateOf(true) }
@@ -444,6 +517,7 @@ private val emojis: List<String> by lazy {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun EmojiPanel(model: ChatModel, onEmoji: (String, Long) -> Unit) {
     val context = LocalContext.current
     val app = LocalContext.current.messa
@@ -479,6 +553,12 @@ private fun EmojiPanel(model: ChatModel, onEmoji: (String, Long) -> Unit) {
                 }
             }
             1 -> {
+                var q by rememberSaveable { mutableStateOf("") }
+                var trend by rememberSaveable { mutableStateOf(false) }
+                var openSet by remember { mutableStateOf<Long?>(null) }
+                openSet?.let { id -> StickerSetSheet(SetRequest.Id(id), { model.sendSticker(it) }) { openSet = null } }
+                PanelSearch(q, t(R.string.search_stickers)) { q = it }
+                if (q.isNotEmpty() || trend) { StickerSearch(q, model) { openSet = it }; return@Column }
                 val sets by produceState<List<TdApi.StickerSetInfo>?>(null) { value = app.td.tryOrNull(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular()))?.sets?.toList().orEmpty() }
                 var set by remember { mutableStateOf(0L) }
                 val stickers by produceState<List<TdApi.Sticker>?>(null, set) {
@@ -487,6 +567,7 @@ private fun EmojiPanel(model: ChatModel, onEmoji: (String, Long) -> Unit) {
                     else app.td.tryOrNull(TdApi.GetStickerSet(set))?.stickers?.toList().orEmpty()
                 }
                 LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { SetChip(trend, { trend = true }) { Ic(R.drawable.ic_trending_up) } }
                     item { SetChip(set == 0L, { set = 0 }) { Ic(R.drawable.ic_history) } }
                     items(sets.orEmpty(), { it.id }) { s -> SetChip(set == s.id, { set = s.id }) { (s.covers.firstOrNull()?.thumbnail?.file ?: s.covers.firstOrNull()?.sticker)?.let { TdImage(it, null, Modifier.size(30.dp), ContentScale.Fit) } } }
                 }
@@ -494,10 +575,13 @@ private fun EmojiPanel(model: ChatModel, onEmoji: (String, Long) -> Unit) {
                 if (st == null) Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
                 else if (st.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text(t(R.string.no_stickers), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                    items(st, { it.sticker.id }) { s -> Box(Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large).clickable { model.sendSticker(s) }.padding(6.dp)) { StickerView(s, Modifier.fillMaxSize(), animate = false) } }
+                    items(st, { it.sticker.id }) { s -> Box(Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large).combinedClickable(onLongClick = { if (s.setId != 0L) openSet = s.setId }) { model.sendSticker(s) }.padding(6.dp)) { StickerView(s, Modifier.fillMaxSize(), animate = false) } }
                 }
             }
             else -> {
+                var q by rememberSaveable { mutableStateOf("") }
+                PanelSearch(q, t(R.string.search_gifs)) { q = it }
+                if (q.isNotBlank()) { GifSearch(q, model); return@Column }
                 val gifs by produceState<List<TdApi.Animation>?>(null) { value = app.td.tryOrNull(TdApi.GetSavedAnimations())?.animations?.toList().orEmpty() }
                 val g = gifs
                 if (g == null) Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }

@@ -149,6 +149,10 @@ private fun AuthScaffold(icon: Int, title: String, text: String, content: @Compo
             Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
             content()
+            // Yangi hisob qo'shilayotgan bo'lsa - bekor qilib avvalgisiga qaytish
+            val td = androidx.compose.ui.platform.LocalContext.current.messa.td
+            val accounts by td.accounts.collectAsState()
+            if (accounts.size > 1) androidx.compose.material3.TextButton({ td.cancelAdding() }, ButtonDefaults.shapes()) { Text(uz.messa.app.i18n.t(R.string.cancel_adding_account)) }
         }
     }
 }
@@ -225,7 +229,7 @@ private fun PhoneScreen() {
         )
         ErrorText(req.error ?: paramError)
         BigButton(t(R.string.continue_s), req.busy, phone.length >= 8) { req.run(TdApi.SetAuthenticationPhoneNumber(phone, null)) }
-        if (BuildConfig.TG_API_ID == 0) {
+        if (uz.messa.app.ApiKeys.id == 0) {
             val context = LocalContext.current
             TextButton({
                 context.messa.prefs.update { it.copy(apiId = 0, apiHash = "") }.invokeOnCompletion {

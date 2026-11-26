@@ -69,6 +69,8 @@ class LinkOpener(private val context: Context, private val nav: NavModel, privat
                 nav.go(Route.StoryViewer(c.id, listOf(t.storyId)))
             }
             is TdApi.InternalLinkTypeUserPhoneNumber -> openUser(td.send(TdApi.SearchUserByPhoneNumber(t.phoneNumber, false)).id)
+            is TdApi.InternalLinkTypeStickerSet -> context.messa.stickerSet.value = uz.messa.app.ui.chat.SetRequest.Name(t.stickerSetName)
+            is TdApi.InternalLinkTypeProxy -> { td.send(TdApi.AddProxy(t.proxy, true, "")); context.toast(t(R.string.proxy_added)); nav.go(Route.Proxy) }
             is TdApi.InternalLinkTypeSavedMessages -> openChat(td.send(TdApi.CreatePrivateChat(context.messa.store.myId.value, false)))
             null -> if (url.startsWith("tg:")) context.toast(t(R.string.unknown_link)) else start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             else -> if (url.startsWith("tg:")) context.toast(t(R.string.this_link_type_is_not_supported_yet)) else start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

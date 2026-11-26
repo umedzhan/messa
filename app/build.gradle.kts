@@ -1,9 +1,14 @@
 import java.util.Properties
+import java.security.SecureRandom
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// API kalitni niqoblash uchun tasodifiy baytlar (har yig'ishda yangi)
+val keyMask: ByteArray = SecureRandom().let { r -> ByteArray(32).also { r.nextBytes(it) } }
+val keyIdMask: Int = SecureRandom().nextInt()
 
 val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
@@ -16,19 +21,36 @@ android {
         applicationId = "uz.messa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         // https://my.telegram.org/apps dan olinadi; bo'sh bo'lsa ilova birinchi ochilishda so'raydi
-        buildConfigField("int", "TG_API_ID", local.getProperty("telegram.apiId")?.trim()?.ifEmpty { null } ?: "0")
-        buildConfigField("String", "TG_API_HASH", "\"${local.getProperty("telegram.apiHash")?.trim().orEmpty()}\"")
+        // APK ichida ochiq satr bo'lib turmasligi uchun XOR niqob bilan saqlanadi (ApiKeys.kt ochadi).
+        // Bu faqat oddiy "strings" qidiruvidan himoya; jiddiy teskari muhandislikka qarshi emas.
+        val mask = keyMask
+        val hashBytes = local.getProperty("telegram.apiHash")?.trim().orEmpty().toByteArray()
+        val hex = { b: ByteArray -> b.joinToString("") { "%02x".format(it) } }
+        val idMask = keyIdMask
+        buildConfigField("int", "TG_API_ID_X", ((local.getProperty("telegram.apiId")?.trim()?.toIntOrNull() ?: 0) xor idMask).toString())
+        buildConfigField("int", "TG_API_ID_M", idMask.toString())
+        buildConfigField("String", "TG_API_HASH_X", "\"${hex(ByteArray(hashBytes.size) { (hashBytes[it].toInt() xor mask[it % mask.size].toInt()).toByte() })}\"")
+        buildConfigField("String", "TG_API_HASH_M", "\"${hex(mask)}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    signingConfigs {
+        create("release") {
+            local.getProperty("release.storeFile")?.let { storeFile = file(it) }
+            storePassword = local.getProperty("release.storePassword")
+            keyAlias = local.getProperty("release.keyAlias")
+            keyPassword = local.getProperty("release.keyPassword")
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            // release.enabled=true bo'lsa - local.properties dagi kalit (repodan tashqarida) bilan imzolanadi
+            signingConfig = if (local.getProperty("release.enabled") == "true" && local.getProperty("release.storeFile") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -79,6 +101,9 @@ dependencies {
     implementation(libs.datastore)
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
+    implementation(libs.jlatexmath)
+    implementation(libs.jlatexmath.cyrillic)
+    implementation(libs.jlatexmath.greek)
     implementation(libs.coroutines.android)
     implementation(libs.exifinterface)
     implementation(libs.camera.core)

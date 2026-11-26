@@ -94,6 +94,10 @@ fun TdApi.RichMessage.plain(): String = plainOf(blocks)
 /** [RichText] daraxtini AnnotatedString'ga yig'adi. */
 class RichBuilder(private val colors: RichColors, private val marked: Color, private val added: Color, private val revealed: Boolean, private val onLink: (Link) -> Unit, private val onButton: (TdApi.InlineButton) -> Unit) {
     val emojis = HashMap<String, Long>()
+    /** Matn ichidagi kichik rasmlar (RichTextIcon). */
+    val icons = HashMap<String, TdApi.RichTextIcon>()
+    /** Matn ichidagi formulalar: kalit -> LaTeX manbasi. */
+    val maths = HashMap<String, String>()
     private var links = 0
 
     fun build(t: TdApi.RichText): AnnotatedString = AnnotatedString.Builder().also { it.add(t) }.toAnnotatedString()
@@ -129,7 +133,8 @@ class RichBuilder(private val colors: RichColors, private val marked: Color, pri
             is TdApi.RichTextEmailAddress -> link(Link.Email(t.emailAddress), t.text)
             is TdApi.RichTextPhoneNumber -> link(Link.Phone(t.phoneNumber), t.text)
             is TdApi.RichTextCustomEmoji -> { val id = emojiKey(t.customEmojiId); emojis[id] = t.customEmojiId; appendInlineContent(id, t.alternativeText.ifEmpty { "□" }) }
-            is TdApi.RichTextMathematicalExpression -> { pushStyle(SpanStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)); append(prettyMath(t.expression)); pop() }
+            is TdApi.RichTextIcon -> { val id = "ri:${t.document.document.id}"; icons[id] = t; appendInlineContent(id, "□") }
+            is TdApi.RichTextMathematicalExpression -> { val id = "rm:${maths.size}"; maths[id] = t.expression; appendInlineContent(id, prettyMath(t.expression)) }
             is TdApi.RichTextButton -> { pushLink(LinkAnnotation.Clickable("b${links++}", TextLinkStyles(SpanStyle(colors.link, fontWeight = FontWeight.Bold))) { onButton(t.button) }); add(t.button.text); pop() }
             is TdApi.RichTextDiff -> {
                 if (t.oldText != null && t.oldText.plain().isNotEmpty()) styled(SpanStyle(color = colors.quote, textDecoration = TextDecoration.LineThrough), t.oldText)

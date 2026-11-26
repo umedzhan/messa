@@ -120,6 +120,9 @@ fun StoryPostScreen(path: String, video: Boolean) {
     var keep by rememberSaveable { mutableStateOf(false) }
     var protect by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var edited by rememberSaveable { mutableStateOf<String?>(null) }
+    var editor by remember { mutableStateOf(false) }
+    val photo = edited ?: path
     val can by produceState<TdApi.CanPostStoryResult?>(null) { value = app.td.tryOrNull(TdApi.CanPostStory(app.store.selfId)) }
     val premium = app.store.me?.isPremium == true
     val block = when (val c = can) {
@@ -138,7 +141,7 @@ fun StoryPostScreen(path: String, video: Boolean) {
             try {
                 val content = withContext(Dispatchers.IO) {
                     if (video) TdApi.InputStoryContentVideo(TdApi.InputFileLocal(path), IntArray(0), videoInfo(File(path)).third.toDouble().coerceIn(0.0, 60.0), 0.0, false)
-                    else { val o = File(context.cacheDir, "up/s_${System.nanoTime()}.jpg"); toStoryPhoto(File(path), o); TdApi.InputStoryContentPhoto(TdApi.InputFileLocal(o.path), IntArray(0)) }
+                    else { val o = File(context.cacheDir, "up/s_${System.nanoTime()}.jpg"); toStoryPhoto(File(photo), o); TdApi.InputStoryContentPhoto(TdApi.InputFileLocal(o.path), IntArray(0)) }
                 }
                 val p: TdApi.StoryPrivacySettings = when (privacy) { 0 -> TdApi.StoryPrivacySettingsEveryone(LongArray(0)); 1 -> TdApi.StoryPrivacySettingsContacts(LongArray(0)); else -> TdApi.StoryPrivacySettingsCloseFriends() }
                 app.td.send(TdApi.PostStory(app.store.selfId, content, null, plain(caption.trim()), null, p, IntArray(0), hours * 3600, null, keep, protect))
@@ -159,16 +162,18 @@ fun StoryPostScreen(path: String, video: Boolean) {
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
                 Box(Modifier.width(220.dp).aspectRatio(9f / 16).clip(MaterialTheme.shapes.extraLarge).background(Color.Black)) {
-                    if (video) LoopVideo(path, Modifier.fillMaxSize()) else AsyncImage(File(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (video) LoopVideo(path, Modifier.fillMaxSize()) else AsyncImage(File(photo), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (!video) androidx.compose.material3.FilledTonalButton({ editor = true }, ButtonDefaults.shapes(), Modifier.align(Alignment.BottomCenter).padding(10.dp)) { Ic(R.drawable.ic_edit, null, Modifier.size(18.dp)); Text(t(R.string.edit), Modifier.padding(start = 6.dp)) }
                 }
             }
+            if (editor) StoryEditor(path, { editor = false }) { edited = it; editor = false }
             if (block != null) Text(block, Modifier.padding(16.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.errorContainer).padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
             OutlinedTextField(caption, { caption = it.take(if (premium) 2048 else 200) }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t(R.string.caption)) }, shape = MaterialTheme.shapes.large)
             SectionTitle(t(R.string.who_can_see_2))
             Connected(listOf(t(R.string.everybody), t(R.string.contacts), t(R.string.close_friends)), privacy) { privacy = it }
             SectionTitle(t(R.string.duration))
             val opts = listOf(6, 12, 24, 48)
-            Connected(opts.map { "$it soat" }, opts.indexOf(hours)) { i -> if (opts[i] == 24 || premium) hours = opts[i] else context.toast(t(R.string.durations_other_than_24_hours_are_premiu)) }
+            Connected(opts.map { t(R.string.n_hours_short, it) }, opts.indexOf(hours)) { i -> if (opts[i] == 24 || premium) hours = opts[i] else context.toast(t(R.string.durations_other_than_24_hours_are_premiu)) }
             SectionTitle(t(R.string.more))
             SegmentedGroup(
                 listOf(

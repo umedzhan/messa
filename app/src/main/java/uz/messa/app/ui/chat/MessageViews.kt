@@ -125,6 +125,21 @@ fun openFile(context: Context, path: String, mime: String?) {
 
 @Composable
 fun FormattedTextView(t: TdApi.FormattedText, onLink: (Link) -> Unit, modifier: Modifier = Modifier, color: Color = Color.Unspecified, size: Int = 0) {
+    // ```latex ... ``` bloklari formula sifatida chiziladi
+    val math = remember(t) { t.entities.filter { (it.type as? TdApi.TextEntityTypePreCode)?.language?.lowercase() in setOf("latex", "tex", "math", "katex") }.sortedBy { it.offset } }
+    if (math.isNotEmpty()) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            var pos = 0
+            val tc = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface
+            for (e in math) {
+                if (e.offset > pos) sliceText(t, pos, e.offset).takeIf { it.text.isNotBlank() }?.let { FormattedTextView(it, onLink, color = color, size = size) }
+                uz.messa.app.ui.rich.LatexBlock(t.text.substring(e.offset, e.offset + e.length).trim(), tc, MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge, Modifier.padding(vertical = 4.dp))
+                pos = e.offset + e.length
+            }
+            if (pos < t.text.length) sliceText(t, pos, t.text.length).takeIf { it.text.isNotBlank() }?.let { FormattedTextView(it, onLink, color = color, size = size) }
+        }
+        return
+    }
     val c = MaterialTheme.colorScheme
     var revealed by remember(t) { mutableStateOf(false) }
     val s = LocalSettings.current
@@ -135,6 +150,15 @@ fun FormattedTextView(t: TdApi.FormattedText, onLink: (Link) -> Unit, modifier: 
     val ids = remember(t) { t.spans().map { it.id } }
     Text(rich, modifier, color = color, style = if (size > 0) st.copy(fontSize = size.sp, lineHeight = (size * 1.4f).sp) else st.copy(fontSize = st.fontSize * s.textScale, lineHeight = st.lineHeight * s.textScale), inlineContent = emojiContent(ids, color))
 }
+
+/** Matn bo'lagi: entity'lar siljitiladi va kesiladi. */
+fun sliceText(t: TdApi.FormattedText, from: Int, to: Int): TdApi.FormattedText = TdApi.FormattedText(
+    t.text.substring(from, to),
+    t.entities.mapNotNull { e ->
+        val s = maxOf(e.offset, from); val en = minOf(e.offset + e.length, to)
+        if (en <= s) null else TdApi.TextEntity(s - from, en - s, e.type)
+    }.toTypedArray(),
+)
 
 @Composable
 fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
@@ -154,7 +178,7 @@ fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
         is TdApi.MessagePhoto -> { MediaBox(m, c.photo.sizes.lastOrNull(), c.photo.minithumbnail, c.hasSpoiler || c.isSecret, a); CaptionView(c.caption, a, onText) }
         is TdApi.MessageVideo -> { VideoBox(m, c, a); CaptionView(c.caption, a, onText) }
         is TdApi.MessageAnimation -> { GifBox(m, c, a); CaptionView(c.caption, a, onText) }
-        is TdApi.MessageSticker -> StickerView(c.sticker, Modifier.size(176.dp))
+        is TdApi.MessageSticker -> StickerView(c.sticker, Modifier.size(176.dp).clickable(c.sticker.setId != 0L) { MessaApp.instance.stickerSet.value = uz.messa.app.ui.chat.SetRequest.Id(c.sticker.setId) })
         is TdApi.MessageAnimatedEmoji -> c.animatedEmoji.sticker?.let { StickerView(it, Modifier.size(128.dp).clickable { MessaApp.instance.td.post(TdApi.ClickAnimatedEmojiMessage(m.chatId, m.id)) }) } ?: Text(c.emoji, fontSize = 64.sp, lineHeight = 76.sp)
         is TdApi.MessageDice -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(c.emoji, fontSize = 72.sp, lineHeight = 84.sp); if (c.value > 0) Text("${c.value}", style = MaterialTheme.typography.titleLargeEmphasized) }
         is TdApi.MessageVideoNote -> VideoNoteView(m, c, a)
@@ -162,12 +186,18 @@ fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
         is TdApi.MessageAudio -> { AudioView(m, c, a); CaptionView(c.caption, a, onText) }
         is TdApi.MessageDocument -> { DocumentView(c.document.document, c.document.fileName, c.document.mimeType, c.document.thumbnail?.file, c.document.minithumbnail); CaptionView(c.caption, a, onText) }
         is TdApi.MessageLocation -> PlaceView(c.location, t(R.string.location_2), null)
-        is TdApi.MessageLiveLocation -> PlaceView(c.location.location, t(R.string.live_location), null)
+        is TdApi.MessageLiveLocation -> Column {
+            val live = c.expiresIn > 0
+            PlaceView(c.location.location, t(R.string.live_location), if (live) t(R.string.live_left, Fmt.duration(c.expiresIn)) else t(R.string.live_ended))
+            if (live && m.isOutgoing) androidx.compose.material3.TextButton({ MessaApp.instance.live.stop(m.chatId, m.id) }, ButtonDefaults.shapes(), Modifier.padding(horizontal = 4.dp)) { Text(t(R.string.stop_sharing), color = MaterialTheme.colorScheme.error) }
+        }
         is TdApi.MessageVenue -> PlaceView(c.venue.location, c.venue.title, c.venue.address)
         is TdApi.MessageContact -> ContactView(c.contact)
         is TdApi.MessagePoll -> PollView(m, c, a)
         is TdApi.MessageStory -> StoryCard(c)
         is TdApi.MessageRichMessage -> RichMessageView(m, c.message, RichActions(a.link) { t -> a.model.press(m, t) { x -> a.link(x) } }, onText)
+        is TdApi.MessageInvoice -> uz.messa.app.ui.bot.InvoiceView(m, c) { inv -> a.model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Pay(inv)) }
+        is TdApi.MessageGift -> uz.messa.app.ui.bot.GiftMessageView(c, a.model.store.senderName(c.senderId ?: m.senderId))
         is TdApi.MessageChecklist -> Column(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
             EmojiText(c.list.title, style = MaterialTheme.typography.titleMediumEmphasized)
             c.list.tasks.forEach { t -> Row(verticalAlignment = Alignment.CenterVertically) { Ic(if (t.completedBy != null) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary); EmojiText(t.text, Modifier.padding(start = 8.dp)) } }
@@ -615,13 +645,7 @@ fun ForwardView(m: TdApi.Message, modifier: Modifier) {
 @Composable
 fun InlineKeyboard(m: TdApi.Message, a: BubbleActions) {
     val k = m.replyMarkup as? TdApi.ReplyMarkupInlineKeyboard ?: return
-    Column(Modifier.padding(top = 3.dp).widthIn(max = 340.dp), Arrangement.spacedBy(3.dp)) {
-        k.rows.forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
-                row.forEach { b -> FilledTonalButton({ a.model.press(m, b.type) { a.link(it) } }, ButtonDefaults.shapes(), Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { if (b.iconCustomEmojiId != 0L) { CustomEmoji(b.iconCustomEmojiId, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }; Text(b.text, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis) } }
-            }
-        }
-    }
+    uz.messa.app.ui.bot.InlineRows(k.rows, Modifier.padding(top = 3.dp).widthIn(max = 340.dp)) { tp -> a.model.press(m, tp) { a.link(it) } }
 }
 
 @Composable

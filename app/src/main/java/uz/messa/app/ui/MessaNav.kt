@@ -117,10 +117,11 @@ fun MessaNav(nav: NavModel) {
     val gesture = rememberNavigationEventState(scenes)
     NavigationBackHandler(scenes, gesture, onBackCompleted = back)
     // MagicOS bitta barmoqli tizim gesture'ida ilovaga jarayon yubormaydi - shuning uchun o'zimizniki ham bor
-    val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote }
+    val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote && it !is Route.WebApp }
     SwipeBack(swipeable) {
         NavDisplay(scenes, gesture, transitionSpec = { push() }, popTransitionSpec = { pop() }, predictivePopTransitionSpec = { predictive(it) })
     }
+    uz.messa.app.ui.chat.StickerSetHost()
 }
 
 private const val PREDICTIVE_MS = 1000
@@ -130,7 +131,7 @@ private const val HOLD_MS = 400
 private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
     val meta: Map<String, Any> = when (r) {
         Route.Home -> ListDetailSceneStrategy.listPane { EmptyState(R.drawable.ic_forum, t(R.string.select_a_chat), t(R.string.open_a_chat_from_the_list_on_the_left)) }
-        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile -> ListDetailSceneStrategy.detailPane()
+        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile, Route.ProfileColor, is Route.ManageChat, is Route.ChatPermissions, is Route.ChatMembers, is Route.InviteLinks, is Route.JoinRequests, Route.Folders, is Route.EditFolder, Route.Proxy -> ListDetailSceneStrategy.detailPane()
         is Route.Profile -> ListDetailSceneStrategy.extraPane()
         else -> emptyMap()
     }
@@ -148,9 +149,19 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             is Route.StoryArchive -> StoryArchiveScreen(k.chatId, k.archive)
             is Route.Media -> MediaScreen(k.chatId, k.messageId)
             Route.Player -> PlayerScreen()
+            is Route.WebApp -> uz.messa.app.ui.bot.WebAppScreen(k)
             is Route.VideoNote -> uz.messa.app.ui.chat.VideoNoteScreen(k)
             Route.Music -> MusicScreen()
             Route.MyProfile -> MyProfileScreen()
+            Route.ProfileColor -> uz.messa.app.ui.profile.ProfileColorScreen()
+            is Route.ManageChat -> uz.messa.app.ui.manage.ManageChatScreen(k.chatId)
+            is Route.ChatPermissions -> uz.messa.app.ui.manage.ChatPermissionsScreen(k.chatId)
+            is Route.ChatMembers -> uz.messa.app.ui.manage.ChatMembersScreen(k.chatId, k.mode)
+            is Route.InviteLinks -> uz.messa.app.ui.manage.InviteLinksScreen(k.chatId)
+            is Route.JoinRequests -> uz.messa.app.ui.manage.JoinRequestsScreen(k.chatId)
+            Route.Folders -> uz.messa.app.ui.settings.FoldersScreen()
+            is Route.EditFolder -> uz.messa.app.ui.settings.EditFolderScreen(k.id)
+            Route.Proxy -> uz.messa.app.ui.settings.ProxyScreen()
             is Route.FileView -> FileViewScreen(k.fileId, k.video)
             is Route.RichEditor -> RichEditorScreen(k)
             is Route.Forward -> ForwardScreen(k)

@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         MessaTheme(settings) {
             Surface {
                 val auth by messa.td.auth.collectAsState()
-                val hasKeys = BuildConfig.TG_API_ID != 0 || settings.apiId != 0
+                val hasKeys = ApiKeys.id != 0 || settings.apiId != 0
                 val ready = auth is TdApi.AuthorizationStateReady
                 LaunchedEffect(ready, settings.keepAlive) { KeepAliveService.set(this@MainActivity, ready && settings.keepAlive) }
                 LaunchedEffect(auth) { if (auth is TdApi.AuthorizationStateLoggingOut) nav.home() }

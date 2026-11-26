@@ -29,8 +29,12 @@ class Store {
     val typing = MutableStateFlow<Map<TypingKey, List<Typing>>>(emptyMap())
     val unread = MutableStateFlow<Map<String, Int>>(emptyMap())
     val accentColors = MutableStateFlow<Map<Int, TdApi.AccentColor>>(emptyMap())
+    val accentIds = MutableStateFlow<List<Int>>(emptyList())
+    val profileColors = MutableStateFlow<Map<Int, TdApi.ProfileAccentColor>>(emptyMap())
+    val profileIds = MutableStateFlow<List<Int>>(emptyList())
     val myId = MutableStateFlow(0L)
     val storiesStealthUntil = MutableStateFlow(0)
+    val stars = MutableStateFlow(0L)
 
     /** Sessiya davomida o`zgarmaydi, kompozitsiyada o`qish xavfsiz. */
     val selfId: Long get() = myId.value
@@ -80,14 +84,15 @@ class Store {
             is TdApi.UpdateChatViewAsTopics -> chat(u.chatId) { it.viewAsTopics = u.viewAsTopics }
             is TdApi.UpdateChatBlockList -> chat(u.chatId) { it.blockList = u.blockList }
             is TdApi.UpdateChatHasProtectedContent -> chat(u.chatId) { it.hasProtectedContent = u.hasProtectedContent }
-            is TdApi.UpdateChatAccentColors -> chat(u.chatId) { it.accentColorId = u.accentColorId }
+            is TdApi.UpdateChatAccentColors -> chat(u.chatId) { it.accentColorId = u.accentColorId; it.backgroundCustomEmojiId = u.backgroundCustomEmojiId; it.upgradedGiftColors = u.upgradedGiftColors; it.profileAccentColorId = u.profileAccentColorId; it.profileBackgroundCustomEmojiId = u.profileBackgroundCustomEmojiId }
             is TdApi.UpdateChatFolders -> { folders.value = u.chatFolders.toList(); mainListPosition.value = u.mainChatListPosition }
             is TdApi.UpdateChatOnlineMemberCount -> { onlineCounts[u.chatId] = u.onlineMemberCount; bump() }
             is TdApi.UpdateFile -> files.getOrPut(u.file.id) { MutableStateFlow(u.file) }.value = u.file
             is TdApi.UpdateConnectionState -> connection.value = u.state
             is TdApi.UpdateScopeNotificationSettings -> { scopes[u.scope.javaClass] = u.notificationSettings; bump() }
             is TdApi.UpdateOption -> if (u.name == "my_id") myId.value = (u.value as? TdApi.OptionValueInteger)?.value ?: 0
-            is TdApi.UpdateAccentColors -> accentColors.value = u.colors.associateBy { it.id }
+            is TdApi.UpdateAccentColors -> { accentColors.value = u.colors.associateBy { it.id }; accentIds.value = u.availableAccentColorIds.toList() }
+            is TdApi.UpdateProfileAccentColors -> { profileColors.value = u.colors.associateBy { it.id }; profileIds.value = u.availableAccentColorIds.toList(); bump() }
             is TdApi.UpdateUnreadChatCount -> unread.value = unread.value + (listKey(u.chatList) to u.unreadUnmutedCount)
             is TdApi.UpdateChatActiveStories -> {
                 if (u.activeStories.stories.isEmpty()) activeStories.remove(u.activeStories.chatId)
@@ -95,6 +100,7 @@ class Store {
                 bumpStories()
             }
             is TdApi.UpdateStory, is TdApi.UpdateStoryDeleted, is TdApi.UpdateStoryPostSucceeded -> bumpStories()
+            is TdApi.UpdateOwnedStarCount -> stars.value = u.starAmount.starCount
             is TdApi.UpdateStoryStealthMode -> storiesStealthUntil.value = u.activeUntilDate
             is TdApi.UpdateChatAction -> {
                 val key = TypingKey(u.chatId, (u.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0)

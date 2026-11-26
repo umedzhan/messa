@@ -191,13 +191,16 @@ private fun AuthorPage(chatId: Long, only: List<Int>, start: Int, active: Boolea
                     }
                 }
                 is TdApi.StoryContentVideo -> {
+                    // To'liq yuklanishini kutmasdan oqim bilan ijro (TdDataSource): yuklangan bo'lsa - fayldan
                     val f = rememberTdFile(c.video.video, priority = 32)
-                    val path = f?.path
+                    val src = remember(c.video.video.id) { f?.path?.takeIf { f.local.isDownloadingCompleted } ?: uz.messa.app.ui.media.tdUri(c.video.video.id).toString() }
                     TdImage(c.video.thumbnail?.file, c.video.minithumbnail, Modifier.fillMaxSize(), ContentScale.Crop)
-                    if (path == null) Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator({ f?.let { x -> if (x.size > 0) x.local.downloadedSize.toFloat() / x.size else 0f } ?: 0f }, color = Color.White) }
-                    else {
-                        val p = rememberVideoPlayer(path, loop = false, muted = c.video.isAnimation, autoplay = false)
+                    run {
+                        val p = rememberVideoPlayer(src, loop = false, muted = c.video.isAnimation, autoplay = false)
+                        var ready by remember(p) { mutableStateOf(false) }
+                        LaunchedEffect(p) { while (!ready) { ready = p.playbackState == Player.STATE_READY || p.currentPosition > 0; delay(60) } }
                         ContentFrame(p, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, shutter = {})
+                        if (!ready) Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator(color = Color.White) }
                         LaunchedEffect(p, paused) { if (paused) p.pause() else p.play() }
                         val nextFn by rememberUpdatedState(::next)
                         LaunchedEffect(p) {

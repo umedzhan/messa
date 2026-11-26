@@ -113,6 +113,7 @@ fun ProfileScreen(chatId: Long) {
     var tab by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(false) }
+    var giftShop by remember { mutableStateOf(false) }
     var avatarActive by remember { mutableStateOf(false) }
     if (chat == null) { LaunchedEffect(Unit) { if (app.td.tryOrNull(TdApi.GetChat(chatId)) == null) nav.back() }; return }
     val user = app.store.user(chat)
@@ -159,7 +160,11 @@ fun ProfileScreen(chatId: Long) {
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 48.dp)) {
             item("head") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              val look = if (self) null else (user?.let { userLook(it) } ?: chatLook(chat))
+              val onLook = look?.onColor()
+              Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.extraLarge)) {
+                look?.let { ProfileBackdrop(it, Modifier.matchParentSize(), 94.dp) }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val shape = rememberMorph(if (user != null) MaterialShapes.Circle else MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, avatarActive)
                     val rot by animateFloatAsState(if (avatarActive) 90f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
                     Box(Modifier.size(156.dp).rotate(rot).clip(shape).clickable { avatarActive = !avatarActive }, Alignment.Center) {
@@ -167,12 +172,13 @@ fun ProfileScreen(chatId: Long) {
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(app.store.title(chat), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
+                        Text(app.store.title(chat), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
                         if (!self) StatusEmoji((chat.emojiStatus ?: user?.emojiStatus).emojiId(), Modifier.padding(start = 8.dp).size(32.dp))
                     }
-                    Text(app.store.subtitle(chat), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(app.store.subtitle(chat), style = MaterialTheme.typography.bodyLarge, color = onLook?.copy(alpha = .8f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                 }
+              }
             }
             item("actions") {
                 val actions = buildList<Triple<String, Int, () -> Unit>> {
@@ -181,7 +187,9 @@ fun ProfileScreen(chatId: Long) {
                     if (chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular) add(Triple(t(R.string.secret), R.drawable.ic_lock) { run(TdApi.CreateNewSecretChat(user.id)) { (it as? TdApi.Chat)?.let { c -> nav.openChat(c.id) } }; Unit })
                     if (secret != null) add(Triple(t(R.string.key), R.drawable.ic_key) { key = true })
                     if (app.store.activeStories[chatId] != null) add(Triple(t(R.string.story_2), R.drawable.ic_amp_stories) { nav.go(Route.StoryViewer(chatId)) })
+                    if (user != null && !self && user.type is TdApi.UserTypeRegular) add(Triple(t(R.string.gift_short), R.drawable.ic_stars_2) { giftShop = true })
                     if (username != null) add(Triple(t(R.string.link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
+                    if (user == null && !self && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator)) add(Triple(t(R.string.manage), R.drawable.ic_settings) { nav.go(Route.ManageChat(chatId)) })
                 }
                 // Bosilgan tugma kengayib, qo'shnilari torayadi
                 ButtonGroup({}, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -206,6 +214,7 @@ fun ProfileScreen(chatId: Long) {
                 }
                 if (rows.isNotEmpty()) { SectionTitle(t(R.string.info)); SegmentedGroup(rows) }
             }
+            if (user != null || sg?.isChannel == true) item("gifts") { uz.messa.app.ui.bot.GiftsRow(if (user != null) TdApi.MessageSenderUser(user.id) else TdApi.MessageSenderChat(chatId)) }
             if (stories.isNotEmpty()) item("stories") {
                 SectionTitle(t(R.string.stories))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -241,6 +250,7 @@ fun ProfileScreen(chatId: Long) {
             }
         }
     }
+    if (giftShop && user != null) uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(user.id)) { giftShop = false }
     if (ask) AlertDialog(
         { ask = false }, icon = { Ic(R.drawable.ic_logout) }, title = { Text(t(R.string.are_you_sure)) }, text = { Text(t(R.string.x_will_be_removed_from_your_chat_list, app.store.title(chat))) },
         confirmButton = { Button({ ask = false; deleteChat(chat, false); nav.home() }, ButtonDefaults.shapes(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(t(R.string.yes)) } },

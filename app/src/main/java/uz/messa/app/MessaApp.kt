@@ -28,6 +28,11 @@ class MessaApp : Application() {
     lateinit var prefs: Prefs; private set
     lateinit var audio: AudioPlayer; private set
     lateinit var notifier: Notifier; private set
+    lateinit var live: uz.messa.app.location.LiveLocation; private set
+    /** Mini-ilova "switch inline" so'rovi: yozish maydoniga qo'yiladi. */
+    val botInline = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** Ochiladigan stiker to'plami (xabardagi stiker yoki t.me/addstickers havolasi). */
+    val stickerSet = kotlinx.coroutines.flow.MutableStateFlow<uz.messa.app.ui.chat.SetRequest?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -38,13 +43,16 @@ class MessaApp : Application() {
         prefs = Prefs(this, scope)
         audio = AudioPlayer(this)
         notifier = Notifier(this)
+        live = uz.messa.app.location.LiveLocation(this, td, scope)
         scope.launch {
             val s = prefs.settings.first { it.loaded }
-            startTd(if (BuildConfig.TG_API_ID != 0) BuildConfig.TG_API_ID else s.apiId, BuildConfig.TG_API_HASH.ifEmpty { s.apiHash })
+            startTd(if (ApiKeys.id != 0) ApiKeys.id else s.apiId, ApiKeys.hash.ifEmpty { s.apiHash })
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(notifier)
         notifier.start(scope)
         watchNetwork()
+        // Oldingi ishga tushirishdan qolgan faol jonli joylashuvlar
+        scope.launch { store.myId.first { it != 0L }; delay(3000); live.start() }
     }
 
     /** Tez-tez keladigan yangilanishlar UI'ni har kadrda qayta chizdirmasligi uchun. */

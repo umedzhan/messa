@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import uz.messa.app.R
@@ -116,12 +117,25 @@ fun RichTextView(t: TdApi.RichText?, a: RichActions, style: TextStyle, modifier:
     val c = MaterialTheme.colorScheme
     val scale = LocalSettings.current.textScale
     var revealed by remember(t) { mutableStateOf(false) }
-    val (text, emojis) = remember(t, revealed, c) {
+    val (text, maps) = remember(t, revealed, c) {
         val b = RichBuilder(RichColors(c.primary, c.onSurface.copy(alpha = .08f), c.onSurfaceVariant.copy(alpha = .35f), c.onSurfaceVariant), c.tertiaryContainer, c.primaryContainer, revealed, { if (it == Link.Spoiler) revealed = true else a.link(it) }, { a.button(it.type) })
-        b.build(t) to b.emojis.toMap()
+        b.build(t) to Triple(b.emojis.toMap(), b.icons.toMap(), b.maths.toMap())
     }
+    val emojis = maps.first
+    val icons = maps.second
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fontPx = with(density) { (style.fontSize * scale).toPx() }
+    val mathColor = if (color != Color.Unspecified) color else c.onSurface
+    val mathInline = remember(maps.third, fontPx, mathColor) { maps.third.mapValues { (_, src) ->
+        val d = latexDrawable(src, fontPx, mathColor, false)
+        if (d == null) androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder((src.length * .55f).em, 1.2.em, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) { Text(prettyMath(src), color = mathColor, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, maxLines = 1) }
+        else androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder((d.intrinsicWidth / fontPx).em, (d.intrinsicHeight / fontPx).coerceAtLeast(1f).em, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) { DrawableBox(d) }
+    } }
     if (text.isEmpty()) return
-    val inline = emojiContent(emojis.values, color)
+    val inline = emojiContent(emojis.values, color) + icons.mapValues { (_, ic) ->
+        val w = if (ic.width > 0 && ic.height > 0) ic.width.toFloat() / ic.height else 1f
+        androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder((1.2f * w).em, 1.2.em, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) { TdImage(ic.document.document, ic.document.minithumbnail, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Fit) }
+    } + mathInline
     Text(text, modifier, color, style = style.copy(fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale), textAlign = align, inlineContent = inline)
 }
 
@@ -159,7 +173,7 @@ fun Block(b: TdApi.PageBlock, a: RichActions, color: Color, depth: Int) {
         is TdApi.PageBlockDivider -> HorizontalDivider(pad.padding(vertical = 4.dp))
         is TdApi.PageBlockPreformatted -> CodeBlock(b, pad)
         is TdApi.PageBlockMathematicalExpression -> Surface({ context.copyText(b.expression) }, pad.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.surfaceContainerHighest.copy(alpha = .6f)) {
-            Text(prettyMath(b.expression), Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), style = t.titleMedium, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, color = color)
+            LatexBlock(b.expression, if (color != Color.Unspecified) color else c.onSurface, t.titleMedium.fontSize, t.titleMedium, Modifier.padding(14.dp))
         }
         is TdApi.PageBlockList -> Column(pad, Arrangement.spacedBy(4.dp)) {
             b.items.forEach { i ->
@@ -256,7 +270,7 @@ private fun BlockButton(b: TdApi.InlineButton, a: RichActions, modifier: Modifie
         is TdApi.ButtonStyleLink -> ButtonDefaults.buttonColors(Color.Transparent, c.primary)
         else -> ButtonDefaults.filledTonalButtonColors()
     }
-    Button({ a.button(b.type) }, ButtonDefaults.shapes(), modifier, enabled = b.type !is TdApi.InlineKeyboardButtonTypeDisabled, colors = colors) { Text(b.text.plain(), maxLines = 2, textAlign = TextAlign.Center) }
+    Button({ a.button(b.type) }, ButtonDefaults.shapes(), modifier, enabled = b.type !is TdApi.InlineKeyboardButtonTypeDisabled, colors = colors) { RichTextView(b.text, a, MaterialTheme.typography.labelLarge, align = TextAlign.Center) }
 }
 
 @Composable

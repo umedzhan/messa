@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,13 +100,27 @@ import uz.messa.app.ui.theme.LocalSettings
 import kotlin.math.roundToInt
 
 @Composable
-private fun Page(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalNav.current
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
         topBar = { LargeFlexibleTopAppBar({ Text(title) }, subtitle = subtitle?.let { { Text(it) } }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
     ) { p -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(p).padding(bottom = 32.dp), content = content) }
+}
+
+/** Hisoblar: boshqasiga o'tish va yangi hisob qo'shish. */
+@Composable
+private fun AccountsBlock() {
+    val app = LocalContext.current.messa
+    val list by app.td.accounts.collectAsState()
+    val cur by app.td.current.collectAsState()
+    val others = list.filter { it.index != cur }
+    SegmentedGroup(
+        others.map { a ->
+            Row3(a.name.ifEmpty { t(R.string.account_n, a.index + 1) }, a.phone.takeIf { it.isNotEmpty() }?.let { "+$it" }, leading = { uz.messa.app.ui.common.AvatarImage(null, null, a.name.ifEmpty { "${a.index + 1}" }, a.userId, 40.dp) }) { app.td.switch(a.index) }
+        } + Row3(t(R.string.add_account), if (list.size >= 5) t(R.string.max_accounts) else null, R.drawable.ic_person_add) { if (list.size < 5) app.td.addAccount() },
+    )
 }
 
 @Composable
@@ -139,6 +154,8 @@ fun SettingsScreen(pad: PaddingValues) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            AccountsBlock()
+            Spacer(Modifier.height(12.dp))
             SegmentedGroup(
                 listOf(
                     Row3(t(R.string.my_profile), t(R.string.photo_status_stories), R.drawable.ic_person) { nav.go(Route.MyProfile) },
@@ -158,6 +175,8 @@ fun SettingsScreen(pad: PaddingValues) {
                     Row3(t(R.string.privacy), t(R.string.last_seen_number_blocked_users), R.drawable.ic_shield) { nav.go(Route.Privacy) },
                     Row3(t(R.string.devices), t(R.string.active_sessions), R.drawable.ic_devices) { nav.go(Route.Devices) },
                     Row3(t(R.string.storage), t(R.string.cache_and_data), R.drawable.ic_storage) { nav.go(Route.StorageUse) },
+                    Row3(t(R.string.chat_folders), t(R.string.chat_folders_sub), R.drawable.ic_folder) { nav.go(Route.Folders) },
+                    Row3(t(R.string.proxy), t(R.string.proxy_sub), R.drawable.ic_language) { nav.go(Route.Proxy) },
                 ),
             )
             Spacer(Modifier.height(16.dp))
@@ -410,7 +429,12 @@ fun EditProfileScreen() {
     var first by rememberSaveable { mutableStateOf(me.firstName) }
     var last by rememberSaveable { mutableStateOf(me.lastName) }
     var user by rememberSaveable { mutableStateOf(me.usernames?.editableUsername.orEmpty()) }
-    val origBio by produceState<String?>(null) { value = app.td.tryOrNull(TdApi.GetUserFullInfo(me.id))?.bio?.text.orEmpty() }
+    val full by produceState<TdApi.UserFullInfo?>(null) { value = app.td.tryOrNull(TdApi.GetUserFullInfo(me.id)) }
+    val origBio = full?.bio?.text ?: if (full == null) null else ""
+    var birth by remember { mutableStateOf<TdApi.Birthdate?>(null) }
+    var birthChanged by remember { mutableStateOf(false) }
+    var birthDialog by remember { mutableStateOf(false) }
+    val shownBirth = if (birthChanged) birth else full?.birthdate
     var bio by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
@@ -428,6 +452,13 @@ fun EditProfileScreen() {
             OutlinedTextField(last, { last = it.take(64) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.last_name)) }, singleLine = true, shape = MaterialTheme.shapes.large)
             OutlinedTextField(user, { user = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(32) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.username)) }, prefix = { Text("@") }, singleLine = true, shape = MaterialTheme.shapes.large)
             OutlinedTextField(bio ?: origBio.orEmpty(), { bio = it.take(if (me.isPremium) 140 else 70) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.bio)) }, shape = MaterialTheme.shapes.large, enabled = origBio != null)
+            OutlinedTextField(
+                shownBirth?.let { "${it.day}.${"%02d".format(it.month)}${if (it.year > 0) ".${it.year}" else ""}" }.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, enabled = full != null,
+                label = { Text(t(R.string.birthday)) }, placeholder = { Text(t(R.string.add_birthday)) }, leadingIcon = { Ic(R.drawable.ic_calendar_month) }, shape = MaterialTheme.shapes.large,
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }.also { src ->
+                    androidx.compose.runtime.LaunchedEffect(src) { src.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Release) birthDialog = true } }
+                },
+            )
             val h = ButtonDefaults.MediumContainerHeight
             Button({
                 busy = true
@@ -436,6 +467,7 @@ fun EditProfileScreen() {
                         if (first.trim() != me.firstName || last.trim() != me.lastName) app.td.send(TdApi.SetName(first.trim(), last.trim()))
                         if (user != me.usernames?.editableUsername.orEmpty()) app.td.send(TdApi.SetUsername(user))
                         bio?.let { if (it != origBio) app.td.send(TdApi.SetBio(it.trim())) }
+                        if (birthChanged) app.td.send(TdApi.SetBirthdate(birth))
                         nav.back()
                     } catch (e: TdException) {
                         context.toast(when { e.message!!.contains("USERNAME_OCCUPIED") -> t(R.string.this_username_is_taken); e.message!!.contains("USERNAME_INVALID") -> t(R.string.invalid_username_at_least_5_characters); else -> e.message.orEmpty() })
@@ -445,6 +477,7 @@ fun EditProfileScreen() {
             }, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().height(h), enabled = first.isNotBlank() && !busy) { if (busy) LoadingIndicator() else Text(t(R.string.save), style = ButtonDefaults.textStyleFor(h)) }
         }
     }
+    if (birthDialog) uz.messa.app.ui.profile.BirthdateDialog(shownBirth, { birthDialog = false }) { birth = it; birthChanged = true; birthDialog = false }
 }
 
 @Composable
