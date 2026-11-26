@@ -857,4 +857,15 @@
     <string name="no_calls">Ҳоло занг нест</string>
     <string name="outgoing">Баромада</string>
     <string name="incoming">Воридотӣ</string>
+    <string name="add_contact">Иловаи тамос</string>
+    <string name="contact_added">Тамос илова шуд</string>
+    <string name="contact_not_on_telegram">Ин рақам дар Telegram нест</string>
+    <string name="added_to_profile">Ба профил илова шуд</string>
+    <string name="removed_from_profile">Аз профил хориҷ шуд</string>
+    <string name="add_to_profile">Ба профил илова кардан</string>
+    <string name="profile_music">Мусиқӣ</string>
+    <string name="profile_music_n">Мусиқӣ: %1$s</string>
+    <string name="profile_music_empty">Дар Мусиқӣ сурудро пахш карда истед ё тугмаи плеерро истифода баред - ба профил илова мешавад.</string>
+    <string name="show_all_n">Ҳама (%1$s)</string>
+    <string name="show_less">Камтар</string>
 </resources>

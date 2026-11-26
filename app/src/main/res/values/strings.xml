@@ -857,4 +857,15 @@
     <string name="no_calls">Qönğiroqlar yöq</string>
     <string name="outgoing">Çiquvçi</string>
     <string name="incoming">Kiruvçi</string>
+    <string name="add_contact">Kontakt qöşiş</string>
+    <string name="contact_added">Kontakt qöşildi</string>
+    <string name="contact_not_on_telegram">Bu raqam Telegram\'da yöq</string>
+    <string name="added_to_profile">Profilga qöşildi</string>
+    <string name="removed_from_profile">Profildan olib taşlandi</string>
+    <string name="add_to_profile">Profilga qöşiş</string>
+    <string name="profile_music">Musiqalar</string>
+    <string name="profile_music_n">Musiqalar: %1$s</string>
+    <string name="profile_music_empty">Musiqa pleyerida yoki röyxatda qöşiqni bosib turing - profilga qöşiladi.</string>
+    <string name="show_all_n">Hammasi (%1$s)</string>
+    <string name="show_less">Kamroq</string>
 </resources>

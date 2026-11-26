@@ -21,8 +21,8 @@ android {
         applicationId = "uz.messa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.3.1"
         // https://my.telegram.org/apps dan olinadi; bo'sh bo'lsa ilova birinchi ochilishda so'raydi
         // APK ichida ochiq satr bo'lib turmasligi uchun XOR niqob bilan saqlanadi (ApiKeys.kt ochadi).
         // Bu faqat oddiy "strings" qidiruvidan himoya; jiddiy teskari muhandislikka qarshi emas.

@@ -133,7 +133,7 @@ fun MyProfileScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(me.name(), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
                         val id = status.emojiId()
-                        if (id != 0L) Box(Modifier.padding(start = 8.dp).size(34.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) }
+                        if (id != 0L) Box(Modifier.padding(start = 8.dp).size(if (status?.type is TdApi.EmojiStatusTypeUpgradedGift) 44.dp else 34.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) }
                     }
                     Text(if (me.isPremium) "Telegram Premium" else t(R.string.online), color = onLook?.copy(alpha = .85f) ?: MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
                 }
@@ -161,6 +161,7 @@ fun MyProfileScreen() {
                     add(Row3(b?.let { "${it.day}.${"%02d".format(it.month)}${if (it.year > 0) ".${it.year}" else ""}" } ?: t(R.string.add_birthday), t(R.string.birthday), R.drawable.ic_calendar_month) { if (info != null) birth = true })
                 },
             )
+            Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(me.id, true) }
             Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.bot.GiftsRow(TdApi.MessageSenderUser(me.id), mine = true) }
             if (stories.isNotEmpty()) {
                 SectionTitle(t(R.string.stories_on_profile), Modifier.fillMaxWidth())

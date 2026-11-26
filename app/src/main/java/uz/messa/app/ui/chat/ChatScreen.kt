@@ -603,6 +603,7 @@ private fun MessageMenu(m: TdApi.Message, msgs: List<Msg>, model: ChatModel, a: 
         if (p?.canBePinned == true) add(Triple(if (m.isPinned) t(R.string.unpin) else t(R.string.pin), if (m.isPinned) R.drawable.ic_keep_off else R.drawable.ic_push_pin) { model.pin(m) })
         if (p?.canGetLink == true) add(Triple(t(R.string.copy_link), R.drawable.ic_link) { scope.launch { td.tryOrNull(TdApi.GetMessageLink(m.chatId, m.id, 0, 0, "", false, false))?.let { context.copyText(it.link) } } })
         if (p?.canRecognizeSpeech == true) add(Triple(t(R.string.transcribe), R.drawable.ic_translate) { model.transcribe(m) })
+        (m.content as? TdApi.MessageAudio)?.let { a -> add(Triple(t(R.string.add_to_profile), R.drawable.ic_library_music) { scope.launch { uz.messa.app.ui.media.ProfileMusic.add(context, uz.messa.app.ui.media.Track.of(a.audio, "m${m.id}")) } }) }
         add(Triple(t(R.string.choose), R.drawable.ic_check_circle) { model.selected = model.selected + msgs.map { it.id } })
         if (p?.canBeDeletedForAllUsers == true || p?.canBeDeletedOnlyForSelf == true) add(Triple(t(R.string.delete), R.drawable.ic_delete, askDelete))
     }

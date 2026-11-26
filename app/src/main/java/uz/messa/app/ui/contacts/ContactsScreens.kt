@@ -103,6 +103,7 @@ fun ContactsScreen(pad: PaddingValues) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var reload by remember { mutableStateOf(0) }
+    var adding by remember { mutableStateOf(false) }
     val list = contacts(reload)
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -110,8 +111,8 @@ fun ContactsScreen(pad: PaddingValues) {
     }
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.contacts)) }, subtitle = { Text(list?.let { t(R.string.x_x_online, it.size, it.count { u -> u.status is TdApi.UserStatusOnline }) } ?: "…") }, scrollBehavior = sb) },
-        floatingActionButton = { MediumExtendedFloatingActionButton({ Text(t(R.string.sync)) }, { Ic(R.drawable.ic_refresh) }, { perm.launch(Manifest.permission.READ_CONTACTS) }, expanded = sb.state.collapsedFraction < .5f) },
+        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.contacts)) }, subtitle = { Text(list?.let { t(R.string.x_x_online, it.size, it.count { u -> u.status is TdApi.UserStatusOnline }) } ?: "…") }, actions = { uz.messa.app.ui.common.IcButton(R.drawable.ic_refresh, t(R.string.sync)) { perm.launch(Manifest.permission.READ_CONTACTS) } }, scrollBehavior = sb) },
+        floatingActionButton = { MediumExtendedFloatingActionButton({ Text(t(R.string.add_contact)) }, { Ic(R.drawable.ic_person_add) }, { adding = true }, expanded = sb.state.collapsedFraction < .5f) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         when {
@@ -120,6 +121,17 @@ fun ContactsScreen(pad: PaddingValues) {
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding() + 8.dp, bottom = 120.dp)) {
                 itemsIndexed(list, { _, u -> u.id }) { i, u -> Box(Modifier.animateItem()) { UserRow(u, i, list.size) { scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(u.id, false))?.let { nav.openChat(it.id) } } } } }
             }
+        }
+    }
+    if (adding) AddContactDialog({ adding = false }) { first, last, phone ->
+        adding = false
+        scope.launch {
+            try {
+                val r = app.td.send(TdApi.ImportContacts(arrayOf(TdApi.ImportedContact(phone, first, last, null))))
+                val id = r.userIds.firstOrNull() ?: 0L
+                if (id == 0L) context.toast(t(R.string.contact_not_on_telegram))
+                else { context.toast(t(R.string.contact_added)); reload++; app.td.tryOrNull(TdApi.CreatePrivateChat(id, false))?.let { nav.go(Route.Profile(it.id)) } }
+            } catch (e: TdException) { context.toast(e.message.orEmpty()) }
         }
     }
 }
@@ -251,4 +263,27 @@ fun ForwardScreen(r: Route.Forward) {
 fun ShareTextScreen(text: String) {
     val td = LocalContext.current.messa.td
     PickChatScreen(t(R.string.share)) { id -> td.send(TdApi.SendMessage(id, null, null, null, null, TdApi.InputMessageText(plain(text.take(4096)), null, false))) }
+}
+
+
+/** Yangi kontakt: ism, familiya va telefon raqam (xalqaro formatda). */
+@Composable
+private fun AddContactDialog(close: () -> Unit, save: (String, String, String) -> Unit) {
+    var first by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("+998") }
+    val digits = phone.count(Char::isDigit)
+    androidx.compose.material3.AlertDialog(
+        close, icon = { Ic(R.drawable.ic_person_add) }, title = { Text(t(R.string.add_contact)) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(first, { first = it.take(64) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.first_name)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+                OutlinedTextField(last, { last = it.take(64) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.last_name)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+                OutlinedTextField(phone, { v -> phone = "+" + v.filter(Char::isDigit).take(15) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.phone)) }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone), shape = MaterialTheme.shapes.large)
+            }
+        },
+        confirmButton = { androidx.compose.material3.Button({ save(first.trim(), last.trim(), phone) }, androidx.compose.material3.ButtonDefaults.shapes(), enabled = first.isNotBlank() && digits >= 7) { Text(t(R.string.add)) } },
+        dismissButton = { androidx.compose.material3.TextButton(close, androidx.compose.material3.ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
+    )
 }

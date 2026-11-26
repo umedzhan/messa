@@ -93,11 +93,18 @@ fun profileLook(gift: TdApi.UpgradedGiftColors?, colorId: Int, pattern: Long): P
     return ProfileLook(bg, pattern, Color.Black.copy(alpha = .22f))
 }
 
-@Composable
-fun userLook(u: TdApi.User?) = u?.let { profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
+/** Status sifatida taqilgan NFT sovg'a: uning fon gradienti va belgisi profil foni bo'ladi. */
+fun nftLook(status: TdApi.EmojiStatus?): ProfileLook? {
+    val g = status?.type as? TdApi.EmojiStatusTypeUpgradedGift ?: return null
+    val b = g.backdropColors
+    return ProfileLook(listOf(argb(b.centerColor), argb(b.edgeColor)), g.symbolCustomEmojiId, argb(b.symbolColor).copy(alpha = .9f))
+}
 
 @Composable
-fun chatLook(c: TdApi.Chat?) = c?.let { profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
+fun userLook(u: TdApi.User?) = u?.let { nftLook(it.emojiStatus) ?: profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
+
+@Composable
+fun chatLook(c: TdApi.Chat?) = c?.let { nftLook(it.emojiStatus) ?: profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
 
 /** Fondagi naqsh: markaz (avatar) atrofida aylanma joylashgan emojilar, chetga borgan sari kichrayib xiralashadi. */
 private val PATTERN = listOf(

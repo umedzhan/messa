@@ -51,6 +51,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,6 +127,15 @@ fun PlayerScreen() {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IcButton(R.drawable.ic_expand_more, t(R.string.close)) { nav.back() }
                 Text(if (s.count > 1) "${s.index + 1} / ${s.count}" else t(R.string.now_playing), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLargeEmphasized)
+                s.track?.takeIf { !it.voice }?.let { tr ->
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val scope2 = androidx.compose.runtime.rememberCoroutineScope()
+                    val pv by ProfileMusic.version.collectAsState()
+                    val on by androidx.compose.runtime.produceState(false, tr.fileId, pv) { value = ProfileMusic.isOnProfile(tr) }
+                    IcButton(if (on) R.drawable.ic_check_circle else R.drawable.ic_add, if (on) t(R.string.remove_from_profile) else t(R.string.add_to_profile)) {
+                        scope2.launch { if (on) ProfileMusic.remove(ctx, tr.fileId) else ProfileMusic.add(ctx, tr) }
+                    }
+                }
                 IcButton(R.drawable.ic_queue_music, t(R.string.queue)) { showQueue = true }
             }
             Spacer(Modifier.weight(.5f))
@@ -189,10 +199,10 @@ private fun Seek(position: Float, playing: Boolean, onSeek: (Float) -> Unit) {
 }
 
 @Composable
-fun TrackRow(t: Track, i: Int, n: Int, active: Boolean, playing: Boolean, onClick: () -> Unit) {
+fun TrackRow(t: Track, i: Int, n: Int, active: Boolean, playing: Boolean, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     SegmentedListItem(
-        selected = active, onClick = onClick, shapes = ListItemDefaults.segmentedShapes(i, n),
+        selected = active, onClick = onClick, onLongClick = onLong, shapes = ListItemDefaults.segmentedShapes(i, n),
         leadingContent = {
             Box(contentAlignment = Alignment.Center) {
                 Cover(t, 48.dp, MaterialShapes.Cookie9Sided.toShape(), false)
@@ -236,6 +246,8 @@ class MusicModel : ViewModel() {
 @Composable
 fun MusicScreen() {
     val app = LocalContext.current.messa
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val nav = LocalNav.current
     val m = viewModel { MusicModel() }
     val s by app.audio.state.collectAsState()
@@ -253,7 +265,7 @@ fun MusicScreen() {
             when {
                 t == null -> item { Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { LoadingIndicator() } }
                 t.isEmpty() -> item { EmptyState(R.drawable.ic_library_music, t(R.string.no_music_found), t(R.string.audio_files_from_your_chats_are_collecte), Modifier.height(420.dp)) }
-                else -> itemsIndexed(t, { _, x -> x.key }) { i, x -> TrackRow(x, i, t.size, x.key == s.key, s.playing) { app.audio.toggle(x, t) } }
+                else -> itemsIndexed(t, { _, x -> x.key }) { i, x -> TrackRow(x, i, t.size, x.key == s.key, s.playing, onLong = { scope.launch { ProfileMusic.add(context, x) } }) { app.audio.toggle(x, t) } }
             }
             if (m.busy && t != null) item { Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { LoadingIndicator() } }
         }

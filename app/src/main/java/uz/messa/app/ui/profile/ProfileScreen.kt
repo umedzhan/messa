@@ -180,7 +180,7 @@ fun ProfileScreen(chatId: Long) {
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(app.store.title(chat), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
-                        if (!self) StatusEmoji((chat.emojiStatus ?: user?.emojiStatus).emojiId(), Modifier.padding(start = 8.dp).size(32.dp))
+                        if (!self) (chat.emojiStatus ?: user?.emojiStatus).let { st -> StatusEmoji(st.emojiId(), Modifier.padding(start = 8.dp).size(if (st?.type is TdApi.EmojiStatusTypeUpgradedGift) 44.dp else 32.dp)) }
                     }
                     Text(app.store.subtitle(chat), style = MaterialTheme.typography.bodyLarge, color = onLook?.copy(alpha = .8f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
@@ -238,6 +238,7 @@ fun ProfileScreen(chatId: Long) {
                 }
                 if (rows.isNotEmpty()) { SectionTitle(t(R.string.info)); SegmentedGroup(rows) }
             }
+            if (user != null && user.type is TdApi.UserTypeRegular) item("music") { Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(user.id, self) } }
             if (user != null || sg?.isChannel == true) item("gifts") { uz.messa.app.ui.bot.GiftsRow(if (user != null) TdApi.MessageSenderUser(user.id) else TdApi.MessageSenderChat(chatId)) }
             if (stories.isNotEmpty()) item("stories") {
                 SectionTitle(t(R.string.stories))
