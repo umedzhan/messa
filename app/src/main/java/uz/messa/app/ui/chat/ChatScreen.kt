@@ -461,7 +461,7 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                         if (abs(total.y) > slop && abs(total.y) >= abs(total.x) || total.x > slop) return@awaitEachGesture
                         if (total.x < -slop && -total.x > abs(total.y) * 1.5f) { ch.consume(); break }
                     }
-                    horizontalDrag(down.id) { ch -> ch.consume(); val d = ch.positionChange().x; scope.launch { offset.snapTo((offset.value + d * .6f).coerceIn(-180f, 0f)) } }
+                    horizontalDrag(down.id) { ch -> val d = ch.positionChange().x; ch.consume(); scope.launch { offset.snapTo((offset.value + d * .6f).coerceIn(-180f, 0f)) } }
                     scope.launch {
                         if (offset.value < -110f) { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); model.editing = null; model.replyTo = m }
                         offset.animateTo(0f, spring)

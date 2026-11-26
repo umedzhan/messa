@@ -31,6 +31,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -65,7 +66,53 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
     val scope = rememberCoroutineScope()
     val state = remember(key) { AnchoredDraggableState(Swipe.Settled) }
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // Gesture qimirlamaydigan tashqi qutida: siljiyotgan qatorning o'zida o'qilsa, koordinatalar
+    // barmoq bilan birga ko'chib, harakat qiymati (hatto ishorasi) buziladi
+    val edge = with(density) { 64.dp.toPx() }
+    val slotPx = with(density) { 80.dp.toPx() }
+    val startNow by rememberUpdatedState(start)
+    val endNow by rememberUpdatedState(end)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val w = size.width.toFloat()
+                val open = state.offset.let { !it.isNaN() && it != 0f }
+                val fromEdge = down.position.x < edge || down.position.x > w - edge
+                if (!fromEdge && !open) return@awaitEachGesture
+                val slop = viewConfiguration.touchSlop
+                var total = Offset.Zero
+                while (true) {
+                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (!ch.pressed || ch.isConsumed) return@awaitEachGesture
+                    total += ch.positionChange()
+                    if (abs(total.y) > slop && abs(total.y) >= abs(total.x)) return@awaitEachGesture
+                    // Sahifalovchidan oldinroq ushlash uchun yarim chegara
+                    if (abs(total.x) > slop / 2 && abs(total.x) > abs(total.y)) { ch.consume(); break }
+                }
+                val tracker = VelocityTracker()
+                // Ochiq qator shu harakatda faqat yopiladi: nol chizig'idan narigi tomonga o'tmaydi
+                val side = if (open) kotlin.math.sign(state.offset) else 0f
+                fun drag(d: Float) {
+                    val next = state.offset + d
+                    state.dispatchRawDelta(if (side != 0f && kotlin.math.sign(next) != side) -state.offset else d)
+                }
+                drag(total.x)
+                horizontalDrag(down.id) { ch -> val d = ch.positionChange().x; ch.consume(); tracker.addPosition(ch.uptimeMillis, ch.position); drag(d) }
+                val v = tracker.calculateVelocity().x
+                val o = state.offset
+                val target = when {
+                    startNow.isNotEmpty() && o > w * .55f -> Swipe.FullStart
+                    endNow.isNotEmpty() && o < -w * .55f -> Swipe.FullEnd
+                    startNow.isNotEmpty() && (o > slotPx * .5f || v > 800f && o > 0) -> Swipe.Start
+                    endNow.isNotEmpty() && (o < -slotPx * .5f || v < -800f && o < 0) -> Swipe.End
+                    else -> Swipe.Settled
+                }
+                scope.launch { state.animateTo(target, spec) }
+            }
+        },
+    ) {
         val w = constraints.maxWidth.toFloat()
         val slot = with(density) { 80.dp.toPx() }
         LaunchedEffect(w, start.size, end.size) {
@@ -106,41 +153,8 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
                 }
             }
         }
-        // Faqat qatorning chap/o'ng chetidan ushlanganda: o'rtadan surish jildlar orasida o'tish uchun qoladi
-        val edge = with(density) { 56.dp.toPx() }
         val opened = off != 0f
-        Box(
-            Modifier.offset { IntOffset(off.roundToInt(), 0) }.pointerInput(enabled, w) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val fromEdge = down.position.x < edge || down.position.x > size.width - edge
-                    if (!fromEdge && state.offset.let { it.isNaN() || it == 0f }) return@awaitEachGesture
-                    val slop = viewConfiguration.touchSlop
-                    var total = Offset.Zero
-                    while (true) {
-                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                        if (!ch.pressed || ch.isConsumed) return@awaitEachGesture
-                        total += ch.positionChange()
-                        if (abs(total.y) > slop && abs(total.y) >= abs(total.x)) return@awaitEachGesture
-                        if (abs(total.x) > slop && abs(total.x) > abs(total.y) * 1.5f) { ch.consume(); break }
-                    }
-                    val tracker = VelocityTracker()
-                    state.dispatchRawDelta(total.x)
-                    horizontalDrag(down.id) { ch -> ch.consume(); tracker.addPosition(ch.uptimeMillis, ch.position); state.dispatchRawDelta(ch.positionChange().x) }
-                    val v = tracker.calculateVelocity().x
-                    val o = state.offset
-                    val target = when {
-                        start.isNotEmpty() && o > w * .55f -> Swipe.FullStart
-                        end.isNotEmpty() && o < -w * .55f -> Swipe.FullEnd
-                        start.isNotEmpty() && (o > slot * .5f || v > 800f && o > 0) -> Swipe.Start
-                        end.isNotEmpty() && (o < -slot * .5f || v < -800f && o < 0) -> Swipe.End
-                        else -> Swipe.Settled
-                    }
-                    scope.launch { state.animateTo(target, spec) }
-                }
-            },
-        ) {
+        Box(Modifier.offset { IntOffset(off.roundToInt(), 0) }) {
             content()
             // Ochiq holatda qatorga bosish uni yopadi
             if (opened) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { close() })

@@ -326,9 +326,12 @@ fun Composer(model: ChatModel, field: EmojiField) {
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(Fmt.duration(cam.sec), Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLargeEmphasized, color = Color.White)
                 NoteCameraCircle(cam, 300.dp)
-                if (locked) Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Qulflanganda barmoq qo'yib yuborilgan: tugmalar overlay ichida (pastdagi yozish tugmasini overlay yopadi)
+                if (locked) Row(Modifier.padding(top = 32.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton({ stopRec(false) }, IconButtonDefaults.shapes(), Modifier.size(56.dp)) { Ic(R.drawable.ic_delete, t(R.string.cancel_2)) }
+                    androidx.compose.material3.FilledIconButton({ haptic.performHapticFeedback(HapticFeedbackType.Confirm); stopRec(true) }, IconButtonDefaults.shapes(), Modifier.size(80.dp)) { Ic(R.drawable.ic_send_fill, t(R.string.send), Modifier.size(34.dp)) }
                     FilledTonalIconButton({ cam.front = !cam.front; cam.bind(owner) {} }, IconButtonDefaults.shapes(), Modifier.size(56.dp)) { Ic(R.drawable.ic_swap_horiz, t(R.string.switch_camera)) }
                 }
             }

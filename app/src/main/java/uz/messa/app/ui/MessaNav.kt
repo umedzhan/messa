@@ -213,8 +213,9 @@ private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
                 input.backStarted(event(0f, down.position))
                 var last = down.position
                 val ok = horizontalDrag(down.id) { ch ->
-                    ch.consume()
+                    // Avval o'qiladi: consume() dan keyin positionChange() nol qaytaradi
                     x += ch.positionChange().x
+                    ch.consume()
                     last = ch.position
                     tracker.addPosition(ch.uptimeMillis, ch.position)
                     input.backProgressed(event((x / w).coerceIn(0f, 1f), ch.position))

@@ -16,8 +16,8 @@ android {
         applicationId = "uz.messa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         // https://my.telegram.org/apps dan olinadi; bo'sh bo'lsa ilova birinchi ochilishda so'raydi
         buildConfigField("int", "TG_API_ID", local.getProperty("telegram.apiId")?.trim()?.ifEmpty { null } ?: "0")
         buildConfigField("String", "TG_API_HASH", "\"${local.getProperty("telegram.apiHash")?.trim().orEmpty()}\"")
