@@ -1,0 +1,4 @@
+-keep class org.drinkless.tdlib.TdApi { *; }
+-keep class org.drinkless.tdlib.TdApi$* { *; }
+-keep class org.drinkless.tdlib.Client { *; }
+-keep class org.drinkless.tdlib.Client$* { *; }

@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Messa" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Messa.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Messa</item>
+    </style>
+    <color name="brand">#E9DDFF</color>
+</resources>

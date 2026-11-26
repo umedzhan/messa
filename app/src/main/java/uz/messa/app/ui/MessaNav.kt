@@ -1,0 +1,228 @@
+package uz.messa.app.ui
+
+import uz.messa.app.i18n.t
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlin.math.abs
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.scene.NavigationBackHandler
+import androidx.navigation3.scene.rememberNavigationEventState
+import androidx.navigation3.scene.rememberSceneState
+import androidx.navigationevent.NavigationEvent
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import uz.messa.app.R
+import uz.messa.app.ui.chat.ChatScreen
+import uz.messa.app.ui.chats.ArchiveScreen
+import uz.messa.app.ui.chats.HomeScreen
+import uz.messa.app.ui.common.EmptyState
+import uz.messa.app.ui.contacts.ForwardScreen
+import uz.messa.app.ui.contacts.NewGroupScreen
+import uz.messa.app.ui.contacts.PickContactScreen
+import uz.messa.app.ui.contacts.ShareTextScreen
+import uz.messa.app.ui.forum.TopicsScreen
+import uz.messa.app.ui.media.FileViewScreen
+import uz.messa.app.ui.media.MediaScreen
+import uz.messa.app.ui.media.MusicScreen
+import uz.messa.app.ui.media.PlayerScreen
+import uz.messa.app.ui.profile.MyProfileScreen
+import uz.messa.app.ui.profile.ProfileScreen
+import uz.messa.app.ui.rich.RichEditorScreen
+import uz.messa.app.ui.settings.AboutScreen
+import uz.messa.app.ui.settings.AppearanceScreen
+import uz.messa.app.ui.settings.BlockedScreen
+import uz.messa.app.ui.settings.DevicesScreen
+import uz.messa.app.ui.settings.EditProfileScreen
+import uz.messa.app.ui.settings.NotificationsScreen
+import uz.messa.app.ui.settings.PrivacyScreen
+import uz.messa.app.ui.settings.StorageScreen
+import uz.messa.app.ui.stories.StoryArchiveScreen
+import uz.messa.app.ui.stories.StoryPostScreen
+import uz.messa.app.ui.stories.StoryViewer
+
+@Composable
+fun MessaNav(nav: NavModel) {
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
+    val strategy = rememberListDetailSceneStrategy<Route>()
+    val motion = MaterialTheme.motionScheme
+    fun push() = ContentTransform(
+        slideInHorizontally(motion.defaultSpatialSpec()) { it / 4 } + fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), .94f),
+        slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 6 } + fadeOut(motion.fastEffectsSpec()),
+    )
+    fun pop() = ContentTransform(
+        slideInHorizontally(motion.defaultSpatialSpec()) { -it / 6 } + fadeIn(motion.defaultEffectsSpec()),
+        slideOutHorizontally(motion.defaultSpatialSpec()) { it / 4 } + fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), .94f),
+    )
+    // Android standarti: surilayotganda ekran 90% gacha kichrayib, yumaloq burchak bilan chetga ozgina siljiydi;
+    // qo'yib yuborilganda (fraction -> 1) to'liq chiqib ketadi. Kadrlar barmoq jarayoniga chiziqli bog'langan.
+    val width = LocalWindowInfo.current.containerSize.width
+    fun predictive(edge: Int): ContentTransform {
+        val dir = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
+        val peek = (width * .06f).toInt() * dir
+        return ContentTransform(
+            targetContentEnter = fadeIn(keyframes { durationMillis = PREDICTIVE_MS; .75f at 0 using LinearEasing; 1f at HOLD_MS }, .75f),
+            initialContentExit = scaleOut(keyframes { durationMillis = PREDICTIVE_MS; 1f at 0 using LinearEasing; .9f at HOLD_MS using LinearEasing; .9f at PREDICTIVE_MS }, .9f) +
+                slideOut(keyframes { durationMillis = PREDICTIVE_MS; IntOffset.Zero at 0 using LinearEasing; IntOffset(peek, 0) at HOLD_MS using FastOutSlowInEasing; IntOffset(width * dir, 0) at PREDICTIVE_MS }) { IntOffset(width * dir, 0) },
+            targetContentZIndex = -1f, sizeTransform = null,
+        )
+    }
+    val provider = remember(wide) { { r: Route -> entry(r, wide) } }
+    val strategies = remember(strategy) { listOf(strategy) }
+    val saveable = rememberSaveableStateHolderNavEntryDecorator<Route>()
+    val stores = rememberViewModelStoreNavEntryDecorator<Route>()
+    val entries = rememberDecoratedNavEntries(nav.stack, remember(saveable, stores) { listOf(saveable, stores) }, provider)
+    val back = remember(nav) { { nav.back() } }
+    val scenes = rememberSceneState(entries, strategies, onBack = back)
+    val gesture = rememberNavigationEventState(scenes)
+    NavigationBackHandler(scenes, gesture, onBackCompleted = back)
+    // MagicOS bitta barmoqli tizim gesture'ida ilovaga jarayon yubormaydi - shuning uchun o'zimizniki ham bor
+    val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote }
+    SwipeBack(swipeable) {
+        NavDisplay(scenes, gesture, transitionSpec = { push() }, popTransitionSpec = { pop() }, predictivePopTransitionSpec = { predictive(it) })
+    }
+}
+
+private const val PREDICTIVE_MS = 1000
+/** Tizim jarayoni odatda ~0.4 da yakunlanadi: shu nuqtagacha "ko'z tashlash", undan keyin chiqib ketish. */
+private const val HOLD_MS = 400
+
+private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
+    val meta: Map<String, Any> = when (r) {
+        Route.Home -> ListDetailSceneStrategy.listPane { EmptyState(R.drawable.ic_forum, t(R.string.select_a_chat), t(R.string.open_a_chat_from_the_list_on_the_left)) }
+        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile -> ListDetailSceneStrategy.detailPane()
+        is Route.Profile -> ListDetailSceneStrategy.extraPane()
+        else -> emptyMap()
+    }
+    return NavEntry(r, metadata = meta) { k -> Rounded {
+        when (k) {
+            Route.Home -> HomeScreen(wide)
+            Route.Archive -> ArchiveScreen()
+            is Route.Chat -> ChatScreen(k)
+            is Route.Topics -> TopicsScreen(k.chatId)
+            is Route.Profile -> ProfileScreen(k.chatId)
+            is Route.NewGroup -> NewGroupScreen(k.channel)
+            is Route.PickContact -> PickContactScreen(k.secret)
+            is Route.StoryViewer -> StoryViewer(k.chatId, k.storyIds, k.start)
+            is Route.StoryPost -> StoryPostScreen(k.path, k.video)
+            is Route.StoryArchive -> StoryArchiveScreen(k.chatId, k.archive)
+            is Route.Media -> MediaScreen(k.chatId, k.messageId)
+            Route.Player -> PlayerScreen()
+            is Route.VideoNote -> uz.messa.app.ui.chat.VideoNoteScreen(k)
+            Route.Music -> MusicScreen()
+            Route.MyProfile -> MyProfileScreen()
+            is Route.FileView -> FileViewScreen(k.fileId, k.video)
+            is Route.RichEditor -> RichEditorScreen(k)
+            is Route.Forward -> ForwardScreen(k)
+            is Route.ShareText -> ShareTextScreen(k.text)
+            Route.Appearance -> AppearanceScreen()
+            Route.Notifications -> NotificationsScreen()
+            Route.Privacy -> PrivacyScreen()
+            Route.Blocked -> BlockedScreen()
+            Route.Devices -> DevicesScreen()
+            Route.StorageUse -> StorageScreen()
+            Route.EditProfile -> EditProfileScreen()
+            Route.About -> AboutScreen()
+        }
+    } }
+}
+
+/** Ekran yopilayotganda burchaklari qurilma ekrani kabi yumaloqlanadi. */
+@Composable
+private fun Rounded(content: @Composable () -> Unit) {
+    val scope = LocalNavAnimatedContentScope.current
+    val radius by scope.transition.animateDp(label = "corner") { if (it == EnterExitState.PostExit) 32.dp else 0.dp }
+    Box(Modifier.fillMaxSize().graphicsLayer { if (radius > 0.dp) { clip = true; shape = RoundedCornerShape(radius) } }) { content() }
+}
+
+
+/**
+ * Ekranning istalgan joyidan o'ngga surish (Telegram kabi). Ichki gorizontal scroll'lar birinchi
+ * navbatda ishlaydi: ular harakatni egallasa, bu gesture boshlanmaydi.
+ */
+@Composable
+private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
+    val owner = LocalNavigationEventDispatcherOwner.current
+    val input = remember { DirectNavigationEventInput() }
+    DisposableEffect(owner) {
+        val d = owner?.navigationEventDispatcher
+        d?.addInput(input)
+        onDispose { d?.removeInput(input) }
+    }
+    val on by rememberUpdatedState(enabled)
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (!on) return@awaitEachGesture
+                val slop = viewConfiguration.touchSlop
+                var total = Offset.Zero
+                // Yo'nalish aniq bo'lguncha kuzatamiz: chapga, tikka yoki bola egallagan harakat - bizniki emas
+                while (true) {
+                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (!ch.pressed || ch.isConsumed) return@awaitEachGesture
+                    total += ch.positionChange()
+                    if (abs(total.y) > slop && abs(total.y) >= abs(total.x)) return@awaitEachGesture
+                    if (total.x < -slop) return@awaitEachGesture
+                    if (total.x > slop * 1.5f && total.x > abs(total.y) * 2) { ch.consume(); break }
+                }
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val tracker = VelocityTracker()
+                var x = total.x
+                fun event(p: Float, pos: Offset) = NavigationEvent(touchX = pos.x, touchY = pos.y, progress = p, swipeEdge = NavigationEvent.EDGE_LEFT)
+                input.backStarted(event(0f, down.position))
+                var last = down.position
+                val ok = horizontalDrag(down.id) { ch ->
+                    ch.consume()
+                    x += ch.positionChange().x
+                    last = ch.position
+                    tracker.addPosition(ch.uptimeMillis, ch.position)
+                    input.backProgressed(event((x / w).coerceIn(0f, 1f), ch.position))
+                }
+                val v = tracker.calculateVelocity().x
+                val progress = x / w
+                if (ok && (progress > .35f || v > 1200f && progress > .05f)) input.backCompleted() else input.backCancelled()
+            }
+        },
+    ) { content() }
+}
