@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -107,13 +108,40 @@ private val PATTERN = listOf(
     floatArrayOf(170f, -80f, 18f, .25f), floatArrayOf(-160f, 95f, 18f, .22f), floatArrayOf(160f, 95f, 18f, .22f),
 )
 
-/** [centerY] - avatar markazining yuqoridan masofasi. */
+/** [centerY] - avatar markazining yuqoridan masofasi; [shift] - aylantirishda naqsh siljishi (px). */
 @Composable
-fun ProfileBackdrop(look: ProfileLook, modifier: Modifier, centerY: Dp = 120.dp) {
-    BoxWithConstraints(modifier.background(if (look.colors.size > 1) Brush.radialGradient(look.colors, radius = 900f) else Brush.verticalGradient(listOf(look.colors[0], look.colors[0])))) {
-        if (look.pattern != 0L) PATTERN.forEach { (x, y, s, a) ->
-            Box(Modifier.offset(maxWidth / 2 + x.dp - (s / 2).dp, centerY + y.dp - (s / 2).dp).size(s.dp).alpha(a)) { CustomEmoji(look.pattern, Modifier.fillMaxSize(), look.patternColor, animate = false) }
+fun ProfileBackdrop(look: ProfileLook, modifier: Modifier, centerY: Dp = 120.dp, shift: () -> Float = { 0f }) {
+    BoxWithConstraints(modifier) {
+        val mw = maxWidth
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val wPx = constraints.maxWidth.toFloat(); val hPx = constraints.maxHeight.toFloat()
+        val cy = with(density) { centerY.toPx() }
+        // Gradient markazi avatarda, butun ekranga yoyiladi; oxirgi rang pastgacha davom etadi
+        Box(Modifier.fillMaxSize().background(if (look.colors.size > 1) Brush.radialGradient(look.colors, androidx.compose.ui.geometry.Offset(wPx / 2, cy), maxOf(wPx, hPx * .75f, 600f)) else androidx.compose.ui.graphics.SolidColor(look.colors[0])))
+        if (look.pattern != 0L) Box(Modifier.fillMaxSize().graphicsLayer { translationY = -shift() }) {
+            PATTERN.forEach { (x, y, s, a) ->
+                Box(Modifier.offset(mw / 2 + x.dp - (s / 2).dp, centerY + y.dp - (s / 2).dp).size(s.dp).alpha(a)) { CustomEmoji(look.pattern, Modifier.fillMaxSize(), look.patternColor, animate = false) }
+            }
         }
+    }
+}
+
+/** Profil sahifasi foni butun ekran bo'ylab; ustidagi sarlavha va bo'lim nomlari [onColor] rangida. */
+@Composable
+fun ProfileScreenBackground(look: ProfileLook?, centerY: Dp, shift: () -> Float, content: @Composable () -> Unit) {
+    // Holat paneli belgilari fonga mos (oq fon - qora belgilar va aksincha)
+    val view = androidx.compose.ui.platform.LocalView.current
+    val lightIcons = look?.onColor()?.let { it.luminance() < .5f }
+    androidx.compose.runtime.DisposableEffect(lightIcons) {
+        val w = (view.context as? android.app.Activity)?.window
+        val ctl = w?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        val before = ctl?.isAppearanceLightStatusBars
+        if (lightIcons != null) ctl?.isAppearanceLightStatusBars = lightIcons
+        onDispose { if (before != null) ctl.isAppearanceLightStatusBars = before }
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (look != null) ProfileBackdrop(look, Modifier.fillMaxSize(), centerY, shift)
+        androidx.compose.runtime.CompositionLocalProvider(uz.messa.app.ui.common.LocalSectionColor provides (look?.onColor() ?: Color.Unspecified)) { content() }
     }
 }
 

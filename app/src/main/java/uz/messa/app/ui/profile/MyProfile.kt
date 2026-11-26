@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -109,20 +111,22 @@ fun MyProfileScreen() {
     val sb = TopAppBarDefaults.pinnedScrollBehavior()
     val scroll = rememberScrollState()
     val collapsed by remember { androidx.compose.runtime.derivedStateOf { scroll.value > 520 } }
+    val look = userLook(me)
+    val onLook = look?.onColor()
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    ProfileScreenBackground(look, topInset + 64.dp + 16.dp + 84.dp, { scroll.value.toFloat() }) {
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { TopAppBar({ androidx.compose.animation.AnimatedVisibility(collapsed) { Row(verticalAlignment = Alignment.CenterVertically) { uz.messa.app.ui.common.UserAvatar(me, 36.dp); Text(me.name(), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1) } } }, navigationIcon = { BackButton { nav.back() } }, actions = { TextButton({ nav.go(Route.EditProfile) }, ButtonDefaults.shapes()) { Text(t(R.string.edit)) } }, scrollBehavior = sb, colors = TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)) },
+        containerColor = if (look != null) Color.Transparent else MaterialTheme.colorScheme.background,
+        topBar = { TopAppBar({ androidx.compose.animation.AnimatedVisibility(collapsed) { Row(verticalAlignment = Alignment.CenterVertically) { uz.messa.app.ui.common.UserAvatar(me, 36.dp); Text(me.name(), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1) } } }, navigationIcon = { BackButton { nav.back() } }, actions = { TextButton({ nav.go(Route.EditProfile) }, ButtonDefaults.shapes()) { Text(t(R.string.edit)) } }, scrollBehavior = sb, colors = if (look != null) TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) look.colors.first() else Color.Transparent, scrolledContainerColor = if (collapsed) look.colors.first() else Color.Transparent, subtitleContentColor = onLook!!.copy(alpha = .8f), navigationIconContentColor = onLook!!, actionIconContentColor = onLook, titleContentColor = onLook) else TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)) },
     ) { p ->
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = p.calculateTopPadding(), bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val look = userLook(me)
-            val onLook = look?.onColor()
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.extraLarge)) {
-                look?.let { ProfileBackdrop(it, Modifier.matchParentSize(), 100.dp) }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, spin)
                     val rot by animateFloatAsState(if (spin) 60f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
                     Box(contentAlignment = Alignment.BottomEnd) {
-                        Box(Modifier.size(168.dp).rotate(rot).clip(shape).clickable { spin = !spin }) { AvatarImage(me.profilePhoto?.big, me.profilePhoto?.minithumbnail, me.name(), me.id, 168.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot)) }
+                        Box(Modifier.size(168.dp).rotate(rot).clip(shape).clickable { if (me.profilePhoto != null) scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(me.id, false))?.let { nav.go(Route.ProfilePhotos(it.id)) } } else spin = !spin }) { AvatarImage(me.profilePhoto?.big, me.profilePhoto?.minithumbnail, me.name(), me.id, 168.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot)) }
                         Box(Modifier.size(52.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary).clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -142,7 +146,7 @@ fun MyProfileScreen() {
                 }, {})
                 customItem({
                     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    FilledTonalButton({ nav.go(Route.StoryArchive(me.id, true)) }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp).animateWidth(src), interactionSource = src) { Ic(R.drawable.ic_amp_stories, null, Modifier.size(20.dp)); Text(t(R.string.stories), Modifier.padding(start = 8.dp)) }
+                    FilledTonalButton({ nav.go(Route.StoryArchive(me.id, true)) }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp).animateWidth(src), interactionSource = src, colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, contentColor = MaterialTheme.colorScheme.primary), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) { Ic(R.drawable.ic_amp_stories, null, Modifier.size(20.dp)); Text(t(R.string.stories), Modifier.padding(start = 8.dp)) }
                 }, {})
             }
             if (status != null && status.expirationDate > 0) Text(t(R.string.status_until_x, Fmt.full(status.expirationDate)), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -165,6 +169,7 @@ fun MyProfileScreen() {
                 }
             }
         }
+    }
     }
     if (sheet) EmojiStatusSheet(status) { sheet = false }
     if (birth) BirthdateDialog(info?.birthdate, { birth = false }) { d ->

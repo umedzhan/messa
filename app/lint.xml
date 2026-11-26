@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Telegram/WebRTC'dan o'zgartirilmasdan olingan Java kodi (tgcalls uchun) - lint tekshirmaydi -->
+    <issue id="all">
+        <ignore path="src/main/java/org/webrtc/**" />
+        <ignore path="src/main/java/org/telegram/**" />
+    </issue>
+</lint>

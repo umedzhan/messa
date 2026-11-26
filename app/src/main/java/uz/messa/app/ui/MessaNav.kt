@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -117,11 +118,15 @@ fun MessaNav(nav: NavModel) {
     val gesture = rememberNavigationEventState(scenes)
     NavigationBackHandler(scenes, gesture, onBackCompleted = back)
     // MagicOS bitta barmoqli tizim gesture'ida ilovaga jarayon yubormaydi - shuning uchun o'zimizniki ham bor
-    val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote && it !is Route.WebApp }
+    val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote && it !is Route.WebApp && it !is Route.Call && it !is Route.ProfilePhotos }
     SwipeBack(swipeable) {
         NavDisplay(scenes, gesture, transitionSpec = { push() }, popTransitionSpec = { pop() }, predictivePopTransitionSpec = { predictive(it) })
     }
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), androidx.compose.ui.Alignment.TopCenter) { uz.messa.app.ui.calls.CallReturnPill() }
     uz.messa.app.ui.chat.StickerSetHost()
+    // Yangi qo'ng'iroq (kiruvchi yoki chiquvchi) - qo'ng'iroq oynasi ochiladi
+    val call by uz.messa.app.MessaApp.instance.calls.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(call?.call?.id) { if (call != null && call?.call?.state !is org.drinkless.tdlib.TdApi.CallStateDiscarded && nav.stack.lastOrNull() != Route.Call) nav.go(Route.Call) }
 }
 
 private const val PREDICTIVE_MS = 1000
@@ -162,6 +167,8 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             Route.Folders -> uz.messa.app.ui.settings.FoldersScreen()
             is Route.EditFolder -> uz.messa.app.ui.settings.EditFolderScreen(k.id)
             Route.Proxy -> uz.messa.app.ui.settings.ProxyScreen()
+            Route.Call -> uz.messa.app.ui.calls.CallScreen()
+            is Route.ProfilePhotos -> uz.messa.app.ui.media.ProfilePhotosScreen(k.chatId)
             is Route.FileView -> FileViewScreen(k.fileId, k.video)
             is Route.RichEditor -> RichEditorScreen(k)
             is Route.Forward -> ForwardScreen(k)

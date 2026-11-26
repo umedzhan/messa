@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -96,7 +98,7 @@ import uz.messa.app.ui.emoji.emojiId
 import uz.messa.app.ui.stories.Connected
 import uz.messa.app.ui.stories.StoryTile
 
-private data class Info(val bio: String = "", val link: String = "", val members: List<TdApi.ChatMember> = emptyList(), val canMembers: Boolean = false, val blocked: Boolean = false, val bot: Boolean = false)
+private data class Info(val bio: String = "", val link: String = "", val members: List<TdApi.ChatMember> = emptyList(), val canMembers: Boolean = false, val blocked: Boolean = false, val bot: Boolean = false, val canCall: Boolean = false, val canVideo: Boolean = false)
 
 @Composable
 fun ProfileScreen(chatId: Long) {
@@ -121,7 +123,7 @@ fun ProfileScreen(chatId: Long) {
     val status = sg?.status ?: (chat.type as? TdApi.ChatTypeBasicGroup)?.let { app.store.basicGroups[it.basicGroupId]?.status }
     val info by produceState(Info(), chatId, status) {
         value = when (val t = chat.type) {
-            is TdApi.ChatTypePrivate, is TdApi.ChatTypeSecret -> app.td.tryOrNull(TdApi.GetUserFullInfo(Store.userId(chat)))?.let { Info(it.bio?.text ?: it.botInfo?.description.orEmpty(), blocked = it.blockList != null, bot = it.botInfo != null) }
+            is TdApi.ChatTypePrivate, is TdApi.ChatTypeSecret -> app.td.tryOrNull(TdApi.GetUserFullInfo(Store.userId(chat)))?.let { Info(it.bio?.text ?: it.botInfo?.description.orEmpty(), blocked = it.blockList != null, bot = it.botInfo != null, canCall = it.canBeCalled, canVideo = it.supportsVideoCalls) }
             is TdApi.ChatTypeBasicGroup -> app.td.tryOrNull(TdApi.GetBasicGroupFullInfo(t.basicGroupId))?.let { Info(it.description, it.inviteLink?.inviteLink.orEmpty(), it.members.toList(), true) }
             is TdApi.ChatTypeSupergroup -> app.td.tryOrNull(TdApi.GetSupergroupFullInfo(t.supergroupId))?.let { f ->
                 val m = if (f.canGetMembers) app.td.tryOrNull(TdApi.GetSupergroupMembers(t.supergroupId, TdApi.SupergroupMembersFilterRecent(), 0, 100))?.members?.toList().orEmpty() else emptyList()
@@ -131,14 +133,21 @@ fun ProfileScreen(chatId: Long) {
         } ?: Info()
     }
     val stories by produceState<List<TdApi.Story>>(emptyList(), chatId) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(chatId, 0, 20))?.stories?.toList().orEmpty() }
+    val caller = uz.messa.app.ui.calls.rememberCaller()
+    val videoCaller = uz.messa.app.ui.calls.rememberCaller(video = true)
     val muted = app.store.isMuted(chat)
     val self = app.store.isSelf(chat)
     val username = (user?.usernames ?: sg?.usernames)?.activeUsernames?.firstOrNull()
     val secret = app.store.secret(chat)
     fun run(f: TdApi.Function<*>, ok: String? = null, after: (TdApi.Object) -> Unit = {}) = scope.launch { try { val r = app.td.send(f); ok?.let { context.toast(it) }; after(r) } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
 
+    val look = if (self) null else (user?.let { userLook(it) } ?: chatLook(chat))
+    val onLook = look?.onColor()
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    ProfileScreenBackground(look, topInset + 64.dp + 16.dp + 78.dp, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 5000f }) {
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
+        containerColor = if (look != null) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             val c = MaterialTheme.colorScheme
             TopAppBar(
@@ -148,26 +157,24 @@ fun ProfileScreen(chatId: Long) {
                             uz.messa.app.ui.common.ChatAvatar(if (self) null else chat, 36.dp)
                             Column(Modifier.padding(start = 12.dp)) {
                                 Text(app.store.title(chat), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.store.subtitle(chat), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1)
+                                Text(app.store.subtitle(chat), style = MaterialTheme.typography.labelMedium, color = onLook?.copy(alpha = .8f) ?: c.onSurfaceVariant, maxLines = 1)
                             }
                         }
                     }
                 },
                 navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) c.surfaceContainer else Color.Transparent, scrolledContainerColor = c.surfaceContainer),
+                colors = if (look != null) TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) look.colors.first() else Color.Transparent, scrolledContainerColor = if (collapsed) look.colors.first() else Color.Transparent, subtitleContentColor = onLook!!.copy(alpha = .8f), navigationIconContentColor = onLook!!, actionIconContentColor = onLook, titleContentColor = onLook)
+                    else TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) c.surfaceContainer else Color.Transparent, scrolledContainerColor = c.surfaceContainer),
             )
         },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 48.dp)) {
             item("head") {
-              val look = if (self) null else (user?.let { userLook(it) } ?: chatLook(chat))
-              val onLook = look?.onColor()
-              Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.extraLarge)) {
-                look?.let { ProfileBackdrop(it, Modifier.matchParentSize(), 94.dp) }
+              Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val shape = rememberMorph(if (user != null) MaterialShapes.Circle else MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, avatarActive)
                     val rot by animateFloatAsState(if (avatarActive) 90f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
-                    Box(Modifier.size(156.dp).rotate(rot).clip(shape).clickable { avatarActive = !avatarActive }, Alignment.Center) {
+                    Box(Modifier.size(156.dp).rotate(rot).clip(shape).clickable { if (!self && chat.photo != null) nav.go(Route.ProfilePhotos(chatId)) else avatarActive = !avatarActive }, Alignment.Center) {
                         AvatarImage(if (self) null else chat.photo?.big, chat.photo?.minithumbnail, chat.title, chat.id, 156.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot), icon = if (self) R.drawable.ic_bookmark_fill else null)
                     }
                     Spacer(Modifier.height(16.dp))
@@ -181,26 +188,43 @@ fun ProfileScreen(chatId: Long) {
               }
             }
             item("actions") {
-                val actions = buildList<Triple<String, Int, () -> Unit>> {
+                // Asosiylari tugma, qolganlari "Ko'proq" menyusida - 4 tadan ortiq bo'lsa zich bo'lib ketadi
+                val canCall = chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular && info.canCall
+                val main = buildList<Triple<String, Int, () -> Unit>> {
                     add(Triple(t(R.string.write), R.drawable.ic_chat_fill) { if (sg?.isForum == true) nav.go(Route.Topics(chatId)) else nav.openChat(chatId) })
+                    if (canCall) add(Triple(t(R.string.call_short), R.drawable.ic_call) { caller(user!!.id) })
                     if (!self) add(Triple(if (muted) t(R.string.unmute_2) else t(R.string.muted), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { setMuted(chat, !muted) })
-                    if (chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular) add(Triple(t(R.string.secret), R.drawable.ic_lock) { run(TdApi.CreateNewSecretChat(user.id)) { (it as? TdApi.Chat)?.let { c -> nav.openChat(c.id) } }; Unit })
-                    if (secret != null) add(Triple(t(R.string.key), R.drawable.ic_key) { key = true })
-                    if (app.store.activeStories[chatId] != null) add(Triple(t(R.string.story_2), R.drawable.ic_amp_stories) { nav.go(Route.StoryViewer(chatId)) })
-                    if (user != null && !self && user.type is TdApi.UserTypeRegular) add(Triple(t(R.string.gift_short), R.drawable.ic_stars_2) { giftShop = true })
-                    if (username != null) add(Triple(t(R.string.link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
                     if (user == null && !self && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator)) add(Triple(t(R.string.manage), R.drawable.ic_settings) { nav.go(Route.ManageChat(chatId)) })
                 }
-                // Bosilgan tugma kengayib, qo'shnilari torayadi
+                val extra = buildList<Triple<String, Int, () -> Unit>> {
+                    if (canCall && info.canVideo) add(Triple(t(R.string.video_call), R.drawable.ic_videocam) { videoCaller(user!!.id) })
+                    if (app.store.activeStories[chatId] != null) add(Triple(t(R.string.story_2), R.drawable.ic_amp_stories) { nav.go(Route.StoryViewer(chatId)) })
+                    if (user != null && !self && user.type is TdApi.UserTypeRegular) add(Triple(t(R.string.send_gift), R.drawable.ic_stars_2) { giftShop = true })
+                    if (chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular) add(Triple(t(R.string.secret_chat_action), R.drawable.ic_lock) { run(TdApi.CreateNewSecretChat(user.id)) { (it as? TdApi.Chat)?.let { c -> nav.openChat(c.id) } }; Unit })
+                    if (secret != null) add(Triple(t(R.string.key), R.drawable.ic_key) { key = true })
+                    if (username != null) add(Triple(t(R.string.copy_link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
+                }
+                var more by remember { mutableStateOf(false) }
+                val shown = if (extra.size == 1 && main.size < 4) main + extra else main
+                val rest = if (shown.size > main.size) emptyList() else extra
                 ButtonGroup({}, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    actions.forEach { (t, ic, f) ->
+                    (shown + if (rest.isNotEmpty()) listOf(Triple(t(R.string.more), R.drawable.ic_more_vert) { more = true }) else emptyList()).forEach { (label, ic, f) ->
                         customItem(
                             {
                                 val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                FilledTonalIconButton(f, IconButtonDefaults.shapes(), Modifier.weight(1f).height(64.dp).animateWidth(src), interactionSource = src) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Ic(ic); Text(t, style = MaterialTheme.typography.labelSmallEmphasized, maxLines = 1) } }
+                                FilledTonalIconButton(f, IconButtonDefaults.shapes(), Modifier.weight(1f).height(68.dp).animateWidth(src), interactionSource = src) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Ic(ic); Text(label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
                             },
                             {},
                         )
+                    }
+                }
+                if (rest.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(end = 16.dp), Alignment.TopEnd) {
+                    androidx.compose.material3.DropdownMenuPopup(more, { more = false }) {
+                        androidx.compose.material3.DropdownMenuGroup(androidx.compose.material3.MenuDefaults.groupShapes()) {
+                            rest.forEach { (label, ic, f) -> androidx.compose.material3.DropdownMenuItem({ Text(label) }, { more = false; f() }, leadingIcon = { Ic(ic) }) }
+                        }
                     }
                 }
             }
@@ -249,6 +273,7 @@ fun ProfileScreen(chatId: Long) {
                 if (rows.isNotEmpty()) { SectionTitle(t(R.string.actions)); SegmentedGroup(rows) }
             }
         }
+    }
     }
     if (giftShop && user != null) uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(user.id)) { giftShop = false }
     if (ask) AlertDialog(

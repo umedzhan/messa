@@ -29,6 +29,7 @@ class MessaApp : Application() {
     lateinit var audio: AudioPlayer; private set
     lateinit var notifier: Notifier; private set
     lateinit var live: uz.messa.app.location.LiveLocation; private set
+    lateinit var calls: uz.messa.app.calls.CallManager; private set
     /** Mini-ilova "switch inline" so'rovi: yozish maydoniga qo'yiladi. */
     val botInline = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Ochiladigan stiker to'plami (xabardagi stiker yoki t.me/addstickers havolasi). */
@@ -44,6 +45,7 @@ class MessaApp : Application() {
         audio = AudioPlayer(this)
         notifier = Notifier(this)
         live = uz.messa.app.location.LiveLocation(this, td, scope)
+        calls = uz.messa.app.calls.CallManager(this, td, scope)
         scope.launch {
             val s = prefs.settings.first { it.loaded }
             startTd(if (ApiKeys.id != 0) ApiKeys.id else s.apiId, ApiKeys.hash.ifEmpty { s.apiHash })

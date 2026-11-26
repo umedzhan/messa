@@ -30,6 +30,8 @@ sealed interface Route {
     data object Folders : Route
     data class EditFolder(val id: Int) : Route
     data object Proxy : Route
+    data object Call : Route
+    data class ProfilePhotos(val chatId: Long) : Route
     data class FileView(val fileId: Int, val video: Boolean) : Route
     data class RichEditor(val chatId: Long, val topicId: Int) : Route
     data class Forward(val fromChatId: Long, val messageIds: List<Long>) : Route

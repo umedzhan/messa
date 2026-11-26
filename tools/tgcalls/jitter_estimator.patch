@@ -1,0 +1,28 @@
+diff --git a/TMessagesProj/jni/voip/webrtc/modules/video_coding/timing/jitter_estimator.cc b/TMessagesProj/jni/voip/webrtc/modules/video_coding/timing/jitter_estimator.cc
+index 6275778..03fb639 100644
+--- a/TMessagesProj/jni/voip/webrtc/modules/video_coding/timing/jitter_estimator.cc
++++ b/TMessagesProj/jni/voip/webrtc/modules/video_coding/timing/jitter_estimator.cc
+@@ -10,6 +10,8 @@
+ 
+ #include "modules/video_coding/timing/jitter_estimator.h"
+ 
++#include <cstring>
++
+ #include <math.h>
+ #include <string.h>
+ 
+@@ -464,7 +466,13 @@ TimeDelta JitterEstimator::GetJitterEstimate(
+ }
+ 
+ Frequency JitterEstimator::GetFrameRate() const {
+-  TimeDelta mean_frame_period = TimeDelta::Micros(fps_counter_.ComputeMean());
++  // Messa: -ffast-math NaN/inf tekshiruvlarini olib tashlaydi; bit bo'yicha tekshiramiz
++  double mean_us = fps_counter_.ComputeMean();
++  uint64_t bits;
++  memcpy(&bits, &mean_us, sizeof(bits));
++  if (((bits >> 52) & 0x7ff) == 0x7ff || (bits >> 63) != 0 || mean_us < 1.0 || mean_us > 1e10)
++    return Frequency::Zero();
++  TimeDelta mean_frame_period = TimeDelta::Micros(static_cast<int64_t>(mean_us));
+   if (mean_frame_period <= TimeDelta::Zero())
+     return Frequency::Zero();
+ 

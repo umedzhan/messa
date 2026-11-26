@@ -162,6 +162,7 @@ fun ChatScreen(route: Route.Chat) {
     var searching by remember { mutableStateOf(false) }
     val links = remember(nav) { LinkOpener(context, nav) { l, i -> invite = l to i } }
     val actions = remember(model, nav) { BubbleActions(model, { links.open(it, model.chatId) }) { m -> nav.go(Route.Media(m.chatId, m.id)) } }
+    actions.callBack = uz.messa.app.ui.calls.rememberCaller()
 
     // Maxfiy chatda va himoyalangan kontentda skrinshot taqiqlanadi
     val activity = LocalActivity.current
@@ -319,6 +320,8 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
         navigationIcon = { BackButton { nav.back() } },
         actions = {
             if (chat != null && chat.messageAutoDeleteTime > 0) IcButton(R.drawable.ic_timer, t(R.string.timer), tint = MaterialTheme.colorScheme.tertiary) { ttl = true }
+            val callUser = chat?.takeIf { it.type is TdApi.ChatTypePrivate && !store.isSelf(it) }?.let { store.user(it) }?.takeIf { it.type is TdApi.UserTypeRegular }
+            if (callUser != null) { val caller = uz.messa.app.ui.calls.rememberCaller(); val vcaller = uz.messa.app.ui.calls.rememberCaller(video = true); IcButton(R.drawable.ic_videocam, t(R.string.video_call)) { vcaller(callUser.id) }; IcButton(R.drawable.ic_call, t(R.string.call_short)) { caller(callUser.id) } }
             Box {
                 IcButton(R.drawable.ic_more_vert, t(R.string.menu)) { menu = true }
                 val muted = chat?.let { store.isMuted(it) } == true

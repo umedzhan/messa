@@ -140,7 +140,7 @@ private fun Pager(l: List<TdApi.Message>, start: Int) {
 }
 
 @Composable
-private fun ZoomImage(file: TdApi.File?, mini: TdApi.Minithumbnail?, zoomed: (Boolean) -> Unit, tap: () -> Unit) {
+internal fun ZoomImage(file: TdApi.File?, mini: TdApi.Minithumbnail?, zoomed: (Boolean) -> Unit, tap: () -> Unit) {
     val scope = rememberCoroutineScope()
     val scale = remember { Animatable(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }

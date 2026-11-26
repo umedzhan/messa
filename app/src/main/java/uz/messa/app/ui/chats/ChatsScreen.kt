@@ -208,7 +208,7 @@ fun ChatsScreen(bottomPadding: PaddingValues) {
                     }.graphicsLayer { alpha = 1f - fraction; val k = 1f - fraction * .15f; scaleX = k; scaleY = k },
                 ) { StoriesRow() }
                 MiniPlayer()
-                if (folders.isNotEmpty()) FolderTabs(folders, mainPos, list, unread) { l -> lists.indexOfFirst { Store.same(it, l) }.takeIf { it >= 0 }?.let { scope.launch { pager.animateScrollToPage(it) } } }
+                if (folders.isNotEmpty()) FolderTabs(folders, mainPos, pager.currentPage, unread) { l -> lists.indexOfFirst { Store.same(it, l) }.takeIf { it >= 0 }?.let { scope.launch { pager.animateScrollToPage(it) } } }
             }
             // Jildlar sahifalari: o'rtadan chapga/o'ngga surish keyingi jildga o'tkazadi
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { Store.listKey(lists[it]) }, beyondViewportPageCount = 0) { page ->
@@ -322,20 +322,26 @@ private fun NewMenu(open: Boolean, set: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun FolderTabs(folders: List<TdApi.ChatFolderInfo>, mainPos: Int, current: TdApi.ChatList, unread: Map<String, Int>, onSelect: (TdApi.ChatList) -> Unit) {
+private fun FolderTabs(folders: List<TdApi.ChatFolderInfo>, mainPos: Int, selected: Int, unread: Map<String, Int>, onSelect: (TdApi.ChatList) -> Unit) {
     val items = buildList {
         folders.forEach { add(it.name.text to (TdApi.ChatListFolder(it.id) as TdApi.ChatList)) }
         add(mainPos.coerceIn(0, size), TdApi.FormattedText(t(R.string.all), emptyArray()) to TdApi.ChatListMain())
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        items.forEachIndexed { i, (name, l) ->
+    // Sahifa surilganda tanlangan jild tugmasi ko'rinadigan joyga keladi
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selected) { if (selected in items.indices) row.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
+    val c = MaterialTheme.colorScheme
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        items(items.size, { Store.listKey(items[it].second) }) { i ->
+            val (name, l) = items[i]
             val n = unread[Store.listKey(l)] ?: 0
+            val on = i == selected
             ToggleButton(
-                Store.same(current, l), { onSelect(l) },
+                on, { onSelect(l) },
                 shapes = when (i) { 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(); items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(); else -> ButtonGroupDefaults.connectedMiddleButtonShapes() },
             ) {
                 EmojiText(name, maxLines = 1)
-                if (n > 0) { Spacer(Modifier.width(6.dp)); Badge(containerColor = MaterialTheme.colorScheme.tertiary) { Text(Fmt.count(n)) } }
+                if (n > 0) { Spacer(Modifier.width(6.dp)); Badge(containerColor = if (on) c.onPrimary else c.tertiary, contentColor = if (on) c.primary else c.onTertiary) { Text(Fmt.count(n)) } }
             }
         }
     }

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -220,7 +221,10 @@ fun EmptyState(@DrawableRes icon: Int, title: String, text: String? = null, modi
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
+    Text(text, modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp), color = LocalSectionColor.current.takeOrElse { MaterialTheme.colorScheme.primary }, style = MaterialTheme.typography.titleSmallEmphasized)
+
+/** Bo'lim nomlari rangi (rangli profil fonida o'zgaradi). */
+val LocalSectionColor = androidx.compose.runtime.compositionLocalOf { Color.Unspecified }
 
 /** Segmentlangan guruhning bitta qatori. */
 class Row3(

@@ -21,8 +21,8 @@ android {
         applicationId = "uz.messa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
         // https://my.telegram.org/apps dan olinadi; bo'sh bo'lsa ilova birinchi ochilishda so'raydi
         // APK ichida ochiq satr bo'lib turmasligi uchun XOR niqob bilan saqlanadi (ApiKeys.kt ochadi).
         // Bu faqat oddiy "strings" qidiruvidan himoya; jiddiy teskari muhandislikka qarshi emas.
@@ -36,6 +36,7 @@ android {
         buildConfigField("String", "TG_API_HASH_M", "\"${hex(mask)}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+    // Qo'ng'iroqlar: libtgcalls_messa.so (tgcalls + WebRTC) oldindan yig'ilgan - tools/tgcalls/README.md
     signingConfigs {
         create("release") {
             local.getProperty("release.storeFile")?.let { storeFile = file(it) }

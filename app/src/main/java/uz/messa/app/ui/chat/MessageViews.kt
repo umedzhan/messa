@@ -109,7 +109,10 @@ import uz.messa.app.ui.theme.LocalSettings
 import uz.messa.app.ui.theme.accentText
 import java.io.File
 
-class BubbleActions(val model: ChatModel, val link: (Link) -> Unit, val openMedia: (TdApi.Message) -> Unit)
+class BubbleActions(val model: ChatModel, val link: (Link) -> Unit, val openMedia: (TdApi.Message) -> Unit) {
+    /** Qo'ng'iroq xabarini bosganda qayta qo'ng'iroq. */
+    var callBack: ((Long) -> Unit)? = null
+}
 
 /** Fonsiz (pufaksiz) ko'rsatiladigan tur. */
 fun bare(c: TdApi.MessageContent): Boolean = c is TdApi.MessageSticker || c is TdApi.MessageAnimatedEmoji || c is TdApi.MessageVideoNote || c is TdApi.MessageDice ||
@@ -204,7 +207,7 @@ fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
         }
         is TdApi.MessageExpiredPhoto, is TdApi.MessageExpiredVideo, is TdApi.MessageExpiredVideoNote, is TdApi.MessageExpiredVoiceNote ->
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(R.drawable.ic_hourglass_bottom, null, Modifier.size(20.dp)); Text(a.model.store.preview(c), Modifier.padding(start = 8.dp)) }
-        is TdApi.MessageCall -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(if (c.isVideo) R.drawable.ic_videocam else R.drawable.ic_call, null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary); Text(a.model.store.preview(c).removePrefix("📞 "), Modifier.padding(start = 8.dp)) }
+        is TdApi.MessageCall -> Row(Modifier.padding(horizontal = 12.dp).clickable(!c.isVideo) { (a.model.chat?.let { a.model.store.user(it) })?.let { u -> a.callBack?.invoke(u.id) } }, verticalAlignment = Alignment.CenterVertically) { Ic(if (c.isVideo) R.drawable.ic_videocam else R.drawable.ic_call, null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary); Text(a.model.store.preview(c).removePrefix("📞 "), Modifier.padding(start = 8.dp)) }
         else -> Text(a.model.store.preview(c), Modifier.padding(horizontal = 12.dp), color = onText, style = MaterialTheme.typography.bodyLarge)
     }
 }
