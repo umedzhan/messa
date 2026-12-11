@@ -199,7 +199,7 @@ private fun Seek(position: Float, playing: Boolean, onSeek: (Float) -> Unit) {
 }
 
 @Composable
-fun TrackRow(t: Track, i: Int, n: Int, active: Boolean, playing: Boolean, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TrackRow(t: Track, i: Int, n: Int, active: Boolean, playing: Boolean, onLong: (() -> Unit)? = null, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     SegmentedListItem(
         selected = active, onClick = onClick, onLongClick = onLong, shapes = ListItemDefaults.segmentedShapes(i, n),
@@ -210,7 +210,7 @@ fun TrackRow(t: Track, i: Int, n: Int, active: Boolean, playing: Boolean, onLong
             }
         },
         supportingContent = { Text(t.artist.ifEmpty { t(R.string.unknown) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Text(Fmt.duration(t.duration), style = MaterialTheme.typography.labelMedium) },
+        trailingContent = { androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) { Text(Fmt.duration(t.duration), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant); menu?.invoke() } },
         colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHigh),
     ) { Text(t.title, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

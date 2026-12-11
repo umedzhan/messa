@@ -1,20 +1,31 @@
 package uz.messa.app.ui.media
 
+import uz.messa.app.ui.common.LocalSectionColor
+import uz.messa.app.ui.common.Ic
+import uz.messa.app.td.Fmt
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.animateContentSize
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -33,7 +44,6 @@ import uz.messa.app.i18n.t
 import uz.messa.app.messa
 import uz.messa.app.td.TdException
 import uz.messa.app.ui.common.IcButton
-import uz.messa.app.ui.common.SectionTitle
 import uz.messa.app.ui.common.toast
 
 /** Profil musiqalari (Telegram "profildagi qo'shiqlar") bo'yicha umumiy holat. */
@@ -59,7 +69,7 @@ object ProfileMusic {
     }
 }
 
-/** Profildagi qo'shiqlar ro'yxati; o'z profilimda tartiblash va olib tashlash ham bor. */
+/** Profildagi qo'shiqlar: sarlavha (ijro, aralash), bir xil enli qatorlar; o'z profilimda amallar "⋮" menyusida. */
 @Composable
 fun ProfileMusicSection(userId: Long, mine: Boolean) {
     val context = LocalContext.current
@@ -74,25 +84,46 @@ fun ProfileMusicSection(userId: Long, mine: Boolean) {
     }
     val (total, tracks) = data ?: return
     if (tracks.isEmpty() && !mine) return
-    SectionTitle(if (tracks.isEmpty()) t(R.string.profile_music) else t(R.string.profile_music_n, total))
-    if (tracks.isEmpty()) {
-        Text(t(R.string.profile_music_empty), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    val shown = if (all) tracks else tracks.take(4)
-    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        shown.forEachIndexed { i, tr ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { TrackRow(tr, i, shown.size, tr.key == s.key, s.playing) { app.audio.toggle(tr, tracks) } }
-                if (mine) {
-                    if (i > 0) IcButton(R.drawable.ic_keyboard_arrow_up, t(R.string.move_up)) {
-                        // Yuqoriga: o'zidan ikki oldingi qo'shiqdan keyin (birinchiga - 0)
-                        scope.launch { app.td.tryOrNull(TdApi.SetProfileAudioPosition(tr.fileId, if (i >= 2) shown[i - 2].fileId else 0)); ProfileMusic.version.value++ }
-                    }
-                    IcButton(R.drawable.ic_delete, t(R.string.remove)) { scope.launch { ProfileMusic.remove(context, tr.fileId) } }
-                }
+    val c = MaterialTheme.colorScheme
+    val playingHere = tracks.any { it.key == s.key }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(t(R.string.profile_music), style = MaterialTheme.typography.titleMediumEmphasized, color = LocalSectionColor.current.takeOrElse { c.primary })
+            if (tracks.isNotEmpty()) Text("$total · ${Fmt.duration(tracks.sumOf { it.duration })}", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        }
+        if (tracks.isNotEmpty()) {
+            FilledTonalIconButton({ if (!s.shuffle) app.audio.toggleShuffle(); app.audio.toggle(tracks.random(), tracks) }, shapes = IconButtonDefaults.shapes()) { Ic(R.drawable.ic_shuffle, t(R.string.shuffle)) }
+            FilledIconButton({ if (playingHere) app.audio.playPause() else { if (s.shuffle) app.audio.toggleShuffle(); app.audio.toggle(tracks.first(), tracks) } }, modifier = Modifier.padding(start = 4.dp).size(48.dp), shapes = IconButtonDefaults.shapes()) {
+                Ic(if (playingHere && s.playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, t(R.string.play))
             }
         }
     }
-    if (tracks.size > 4) TextButton({ all = !all }, ButtonDefaults.shapes(), Modifier.padding(horizontal = 12.dp)) { Text(if (all) t(R.string.show_less) else t(R.string.show_all_n, tracks.size)) }
+    if (tracks.isEmpty()) {
+        Text(t(R.string.profile_music_empty), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        return
+    }
+    val shown = if (all) tracks else tracks.take(4)
+    val more = tracks.size > 4
+    Column(Modifier.padding(horizontal = 16.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        val n = shown.size + if (more) 1 else 0
+        shown.forEachIndexed { i, tr ->
+            TrackRow(tr, i, n, tr.key == s.key, s.playing, menu = if (!mine) null else ({
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    IcButton(R.drawable.ic_more_vert, t(R.string.menu), Modifier.size(40.dp)) { open = true }
+                    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
+                        // SetProfileAudioPosition: qo'shiq berilgan qo'shiqdan keyin qo'yiladi (0 - eng boshiga)
+                        if (i > 0) DropdownMenuItem({ Text(t(R.string.move_up)) }, { open = false; scope.launch { app.td.tryOrNull(TdApi.SetProfileAudioPosition(tr.fileId, if (i >= 2) shown[i - 2].fileId else 0)); ProfileMusic.version.value++ } }, leadingIcon = { Ic(R.drawable.ic_keyboard_arrow_up) })
+                        if (i < tracks.lastIndex) DropdownMenuItem({ Text(t(R.string.move_down)) }, { open = false; scope.launch { app.td.tryOrNull(TdApi.SetProfileAudioPosition(tr.fileId, tracks[i + 1].fileId)); ProfileMusic.version.value++ } }, leadingIcon = { Ic(R.drawable.ic_keyboard_arrow_down) })
+                        DropdownMenuItem({ Text(t(R.string.remove), color = c.error) }, { open = false; scope.launch { ProfileMusic.remove(context, tr.fileId) } }, leadingIcon = { Ic(R.drawable.ic_delete, null, tint = c.error) })
+                    }
+                }
+            })) { app.audio.toggle(tr, tracks) }
+        }
+        if (more) SegmentedListItem(
+            onClick = { all = !all }, shapes = ListItemDefaults.segmentedShapes(n - 1, n),
+            leadingContent = { Box(Modifier.size(48.dp), Alignment.Center) { Ic(R.drawable.ic_keyboard_arrow_down, null, Modifier.graphicsLayer { rotationZ = if (all) 180f else 0f }, c.primary) } },
+            colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHigh),
+        ) { Text(if (all) t(R.string.show_less) else t(R.string.show_all_n, tracks.size), color = c.primary, style = MaterialTheme.typography.titleSmallEmphasized) }
+    }
 }

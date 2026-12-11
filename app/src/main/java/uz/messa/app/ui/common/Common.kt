@@ -1,5 +1,6 @@
 package uz.messa.app.ui.common
 
+import androidx.compose.ui.layout.layout
 import uz.messa.app.i18n.t
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
@@ -273,3 +274,15 @@ fun storeRevision(): Long = LocalContext.current.messa.uiRevision.collectAsState
 
 @Composable
 fun store(): Store = LocalContext.current.messa.store
+
+
+/**
+ * Media o'lchami: kenglik to'liq, balandlik kenglik/[ratio], lekin [max] dan oshmaydi (ortig'i kesiladi).
+ * fillMaxWidth().heightIn(max).aspectRatio() bunday holatda chegaradan katta o'lchaydi va rasm qo'shni matn ustiga chiqib ketadi.
+ */
+fun Modifier.mediaSize(ratio: Float, max: androidx.compose.ui.unit.Dp = 420.dp): Modifier = this.then(androidx.compose.ui.Modifier.layout { m, c ->
+    val w = if (c.hasBoundedWidth) c.maxWidth else 280.dp.roundToPx()
+    val h = (w / ratio).toInt().coerceAtMost(max.roundToPx()).coerceIn(c.minHeight, if (c.hasBoundedHeight) c.maxHeight else Int.MAX_VALUE)
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+    layout(w, h) { p.place(0, 0) }
+})

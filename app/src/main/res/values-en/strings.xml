@@ -868,4 +868,12 @@
     <string name="profile_music_empty">Long-press a song in Music or use the player button to add it to your profile.</string>
     <string name="show_all_n">Show all (%1$s)</string>
     <string name="show_less">Show less</string>
+    <string name="news">News</string>
+    <string name="for_you">For You</string>
+    <string name="following_feed">Following</string>
+    <string name="search_posts">Search posts</string>
+    <string name="no_posts">No posts yet</string>
+    <string name="no_posts_text">Posts from channels you join will appear here</string>
+    <string name="no_recommendations">No recommendations found</string>
+    <string name="show_more">Show more</string>
 </resources>

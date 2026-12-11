@@ -53,7 +53,7 @@ import uz.messa.app.ui.stories.Connected
 
 /** Qo'ng'iroqlar tarixi: hammasi yoki o'tkazib yuborilganlar; bosish - qayta qo'ng'iroq. */
 @Composable
-fun CallsScreen(pad: PaddingValues) {
+fun CallsScreen(pad: PaddingValues, back: Boolean = false) {
     val app = LocalContext.current.messa
     val nav = LocalNav.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -76,7 +76,7 @@ fun CallsScreen(pad: PaddingValues) {
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.calls)) }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.calls)) }, navigationIcon = { if (back) uz.messa.app.ui.common.BackButton { nav.back() } }, scrollBehavior = sb) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 24.dp)) {

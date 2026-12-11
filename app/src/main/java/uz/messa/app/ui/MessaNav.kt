@@ -1,5 +1,9 @@
 package uz.messa.app.ui
 
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.animation.slideIn
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import uz.messa.app.i18n.t
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.LinearEasing
@@ -32,10 +36,10 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -136,7 +140,7 @@ private const val HOLD_MS = 400
 private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
     val meta: Map<String, Any> = when (r) {
         Route.Home -> ListDetailSceneStrategy.listPane { EmptyState(R.drawable.ic_forum, t(R.string.select_a_chat), t(R.string.open_a_chat_from_the_list_on_the_left)) }
-        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile, Route.ProfileColor, is Route.ManageChat, is Route.ChatPermissions, is Route.ChatMembers, is Route.InviteLinks, is Route.JoinRequests, Route.Folders, is Route.EditFolder, Route.Proxy -> ListDetailSceneStrategy.detailPane()
+        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile, Route.ProfileColor, is Route.ManageChat, is Route.ChatPermissions, is Route.ChatMembers, is Route.InviteLinks, is Route.JoinRequests, Route.Folders, is Route.EditFolder, Route.Proxy, Route.Calls -> ListDetailSceneStrategy.detailPane()
         is Route.Profile -> ListDetailSceneStrategy.extraPane()
         else -> emptyMap()
     }
@@ -168,6 +172,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             is Route.EditFolder -> uz.messa.app.ui.settings.EditFolderScreen(k.id)
             Route.Proxy -> uz.messa.app.ui.settings.ProxyScreen()
             Route.Call -> uz.messa.app.ui.calls.CallScreen()
+            Route.Calls -> uz.messa.app.ui.calls.CallsScreen(androidx.compose.foundation.layout.PaddingValues(), back = true)
             is Route.ProfilePhotos -> uz.messa.app.ui.media.ProfilePhotosScreen(k.chatId)
             is Route.FileView -> FileViewScreen(k.fileId, k.video)
             is Route.RichEditor -> RichEditorScreen(k)
@@ -198,6 +203,8 @@ private fun Rounded(content: @Composable () -> Unit) {
  * Ekranning istalgan joyidan o'ngga surish (Telegram kabi). Ichki gorizontal scroll'lar birinchi
  * navbatda ishlaydi: ular harakatni egallasa, bu gesture boshlanmaydi.
  */
+private class ChildScroll { var horizontal = false; var atEdge = false }
+
 @Composable
 private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
     val owner = LocalNavigationEventDispatcherOwner.current
@@ -208,33 +215,63 @@ private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
         onDispose { d?.removeInput(input) }
     }
     val on by rememberUpdatedState(enabled)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val bandPx = with(density) { 200.dp.toPx() }; val edgePx = with(density) { 32.dp.toPx() }
+    // Ichki gorizontal scroll'lar (rasm slaydlari, sovg'alar qatori, LazyRow) nested scroll orqali bildiradi:
+    // ular o'zi aylanayotgan bo'lsa gesture ularniki; chetiga yetib qolgan bo'lsa (o'ngga surilmaydi) - orqaga.
+    val child = remember { ChildScroll() }
+    val connection = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (abs(available.x) > abs(available.y)) child.horizontal = true
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (child.horizontal && available.x > 0f && consumed.x == 0f) child.atEdge = true
+                return Offset.Zero
+            }
+        }
+    }
     Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
+        Modifier.fillMaxSize()
+            // MagicOS chetdan surishni ilovaga jarayon bilan uzatmaydi (faqat oxirida "back"). Chap chetning bir bo'lagi
+            // tizimdan olinadi va u yerdan boshlangan surish ekranni barmoqqa ergashtiradi. Android chegarasi: 200dp.
+            .then(if (enabled) Modifier.systemGestureExclusion { c ->
+                val h = c.size.height.toFloat(); val band = bandPx; val top = (h * .62f - band / 2).coerceAtLeast(0f)
+                androidx.compose.ui.geometry.Rect(0f, top, edgePx, (top + band).coerceAtMost(h))
+            } else Modifier)
+            .nestedScroll(connection).pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                child.horizontal = false; child.atEdge = false
                 if (!on) return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 var total = Offset.Zero
-                // Yo'nalish aniq bo'lguncha kuzatamiz: chapga, tikka yoki bola egallagan harakat - bizniki emas
+                // Main bosqich: bolalar avval ko'radi. Gorizontal bola aylanayotgan bo'lsa - unga qoldiramiz;
+                // vertikal ro'yxat qiyshiq harakatni egallagan bo'lsa ham harakat ko'proq o'ngga bo'lsa - orqaga.
                 while (true) {
                     val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                    if (!ch.pressed || ch.isConsumed) return@awaitEachGesture
-                    total += ch.positionChange()
-                    if (abs(total.y) > slop && abs(total.y) >= abs(total.x)) return@awaitEachGesture
+                    if (!ch.pressed) return@awaitEachGesture
+                    total += ch.positionChangeIgnoreConsumed()
+                    if (child.horizontal && !child.atEdge) return@awaitEachGesture
+                    if (abs(total.y) > slop && abs(total.y) > abs(total.x)) return@awaitEachGesture
                     if (total.x < -slop) return@awaitEachGesture
-                    if (total.x > slop * 1.5f && total.x > abs(total.y) * 2) { ch.consume(); break }
+                    if (total.x > slop && total.x > abs(total.y) * 1.2f) { ch.consume(); break }
                 }
                 val w = size.width.toFloat().coerceAtLeast(1f)
                 val tracker = VelocityTracker()
                 var x = total.x
                 fun event(p: Float, pos: Offset) = NavigationEvent(touchX = pos.x, touchY = pos.y, progress = p, swipeEdge = NavigationEvent.EDGE_LEFT)
                 input.backStarted(event(0f, down.position))
-                var last = down.position
-                val ok = horizontalDrag(down.id) { ch ->
-                    // Avval o'qiladi: consume() dan keyin positionChange() nol qaytaradi
-                    x += ch.positionChange().x
-                    ch.consume()
-                    last = ch.position
+                var ok = true
+                // Endi Initial bosqichda hammasini egallaymiz: ichki ro'yxat scroll'i to'xtaydi
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull { it.id == down.id }
+                    if (ch == null) { ok = false; break }
+                    if (!ch.pressed) { ch.consume(); break }
+                    x += ch.positionChangeIgnoreConsumed().x
+                    ev.changes.forEach { it.consume() }
                     tracker.addPosition(ch.uptimeMillis, ch.position)
                     input.backProgressed(event((x / w).coerceIn(0f, 1f), ch.position))
                 }

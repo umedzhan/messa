@@ -69,14 +69,18 @@ object CustomEmojis {
     }
 }
 
+/** Lenta aylantirilayotganda jonli emojilar to'xtatiladi. */
+val LocalEmojiAnimate = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun CustomEmoji(id: Long, modifier: Modifier, color: Color = LocalContentColor.current, animate: Boolean = true) {
+    val play = animate && LocalEmojiAnimate.current
     val s = CustomEmojis.cache[id]
     LaunchedEffect(id) { CustomEmojis.request(id) }
     if (s == null) { Spacer(modifier); return }
     // Fon rangli emojilar uchun ham avval matnli belgisi
     val repaint = (s.fullType as? TdApi.StickerFullTypeCustomEmoji)?.needsRepainting == true
-    StickerView(s, modifier, animate, tint = if (repaint) color else null, px = 100)
+    StickerView(s, modifier, play, tint = if (repaint) color else null, px = 100)
 }
 
 fun emojiKey(id: Long) = "ce:$id"

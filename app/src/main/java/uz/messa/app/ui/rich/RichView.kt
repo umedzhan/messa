@@ -1,5 +1,6 @@
 package uz.messa.app.ui.rich
 
+import uz.messa.app.ui.common.mediaSize
 import uz.messa.app.i18n.t
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -305,7 +306,7 @@ private fun Photo(p: TdApi.Photo?, spoiler: Boolean, url: String, a: RichActions
     val nav = LocalNav.current
     val s = p?.sizes?.lastOrNull() ?: return
     var hidden by remember(p) { mutableStateOf(spoiler) }
-    Box((modifier ?: Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(ratio(s.width, s.height)).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else if (url.isNotEmpty()) a.link(Link.Url(url)) else nav.go(Route.FileView(s.photo.id, false)) }, Alignment.Center) {
+    Box((modifier ?: Modifier.mediaSize(ratio(s.width, s.height), 420.dp).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else if (url.isNotEmpty()) a.link(Link.Url(url)) else nav.go(Route.FileView(s.photo.id, false)) }, Alignment.Center) {
         TdImage(s.photo, p.minithumbnail, if (hidden) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize(), priority = 24)
         if (hidden) Ic(R.drawable.ic_visibility_off, t(R.string.show), Modifier.size(36.dp), Color.White)
     }
@@ -315,7 +316,7 @@ private fun Photo(p: TdApi.Photo?, spoiler: Boolean, url: String, a: RichActions
 private fun VideoTile(v: TdApi.Video?, spoiler: Boolean, modifier: Modifier? = null) {
     val nav = LocalNav.current
     if (v == null) return
-    Box((modifier ?: Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(ratio(v.width, v.height)).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant).clickable { nav.go(Route.FileView(v.video.id, true)) }, Alignment.Center) {
+    Box((modifier ?: Modifier.mediaSize(ratio(v.width, v.height), 420.dp).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant).clickable { nav.go(Route.FileView(v.video.id, true)) }, Alignment.Center) {
         TdImage(v.thumbnail?.file, v.minithumbnail, if (spoiler) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize())
         PlayBadge()
     }
@@ -326,7 +327,7 @@ private fun Gif(g: TdApi.Animation?, modifier: Modifier? = null) {
     if (g == null) return
     val f = rememberTdFile(g.animation, LocalSettings.current.autoplay)
     val path = f?.path
-    Box((modifier ?: Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(ratio(g.width, g.height)).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box((modifier ?: Modifier.mediaSize(ratio(g.width, g.height), 360.dp).clip(RoundedCornerShape(16.dp))).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (path != null && g.mimeType.startsWith("video")) LoopVideo(path, Modifier.fillMaxSize()) else TdImage(g.thumbnail?.file?.takeIf { g.thumbnail?.format !is TdApi.ThumbnailFormatMpeg4 }, g.minithumbnail, Modifier.fillMaxSize())
     }
 }

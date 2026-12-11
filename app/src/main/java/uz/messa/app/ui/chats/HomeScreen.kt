@@ -45,7 +45,7 @@ import uz.messa.app.ui.settings.SettingsScreen
 
 private class Tab(val title: String, val icon: Int, val filled: Int)
 private val tabs get() = listOf(
-    Tab(t(R.string.chats), R.drawable.ic_chat, R.drawable.ic_chat_fill), Tab(t(R.string.contacts), R.drawable.ic_contacts, R.drawable.ic_contacts_fill), Tab(t(R.string.calls), R.drawable.ic_call, R.drawable.ic_call), Tab(t(R.string.settings), R.drawable.ic_settings, R.drawable.ic_settings_fill),
+    Tab(t(R.string.chats), R.drawable.ic_chat, R.drawable.ic_chat_fill), Tab(t(R.string.news), R.drawable.ic_news, R.drawable.ic_news_fill), Tab(t(R.string.contacts), R.drawable.ic_contacts, R.drawable.ic_contacts_fill), Tab(t(R.string.settings), R.drawable.ic_settings, R.drawable.ic_settings_fill),
 )
 
 @Composable
@@ -77,7 +77,7 @@ fun HomeScreen(wide: Boolean) {
 private fun TabBody(tab: Int, pad: PaddingValues) {
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     holder.SaveableStateProvider(tab) {
-        when (tab) { 0 -> ChatsScreen(pad); 1 -> ContactsScreen(pad); 2 -> uz.messa.app.ui.calls.CallsScreen(pad); else -> SettingsScreen(pad) }
+        when (tab) { 0 -> ChatsScreen(pad); 1 -> uz.messa.app.ui.news.NewsScreen(pad); 2 -> ContactsScreen(pad); else -> SettingsScreen(pad) }
     }
 }
 

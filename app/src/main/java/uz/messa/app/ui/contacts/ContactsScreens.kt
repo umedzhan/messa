@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -117,8 +118,10 @@ fun ContactsScreen(pad: PaddingValues) {
     ) { p ->
         when {
             list == null -> Box(Modifier.fillMaxSize(), androidx.compose.ui.Alignment.Center) { LoadingIndicator() }
-            list.isEmpty() -> EmptyState(R.drawable.ic_contacts, t(R.string.no_contacts), t(R.string.sync_your_phone_book))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding() + 8.dp, bottom = 120.dp)) {
+                // Qo'ng'iroqlar tarixi Kontaktlar ichida
+                item { SegmentedGroup(listOf(Row3(t(R.string.calls), icon = R.drawable.ic_call) { nav.go(Route.Calls) }), Modifier.padding(bottom = 16.dp)) }
+                if (list.isEmpty()) item { EmptyState(R.drawable.ic_contacts, t(R.string.no_contacts), t(R.string.sync_your_phone_book), Modifier.height(360.dp)) }
                 itemsIndexed(list, { _, u -> u.id }) { i, u -> Box(Modifier.animateItem()) { UserRow(u, i, list.size) { scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(u.id, false))?.let { nav.openChat(it.id) } } } } }
             }
         }

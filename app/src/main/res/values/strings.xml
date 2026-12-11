@@ -868,4 +868,12 @@
     <string name="profile_music_empty">Musiqa pleyerida yoki röyxatda qöşiqni bosib turing - profilga qöşiladi.</string>
     <string name="show_all_n">Hammasi (%1$s)</string>
     <string name="show_less">Kamroq</string>
+    <string name="news">Yangiliklar</string>
+    <string name="for_you">Siz uçun</string>
+    <string name="following_feed">Obunalar</string>
+    <string name="search_posts">Postlarni qidiriş</string>
+    <string name="no_posts">Hozirça post yöq</string>
+    <string name="no_posts_text">Kanallarga obuna bölsangiz, ularning postlari şu yerda çiqadi</string>
+    <string name="no_recommendations">Tavsiyalar topilmadi</string>
+    <string name="show_more">Köproq</string>
 </resources>

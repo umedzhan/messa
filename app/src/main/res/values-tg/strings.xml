@@ -868,4 +868,12 @@
     <string name="profile_music_empty">Дар Мусиқӣ сурудро пахш карда истед ё тугмаи плеерро истифода баред - ба профил илова мешавад.</string>
     <string name="show_all_n">Ҳама (%1$s)</string>
     <string name="show_less">Камтар</string>
+    <string name="news">Навигариҳо</string>
+    <string name="for_you">Барои шумо</string>
+    <string name="following_feed">Обунаҳо</string>
+    <string name="search_posts">Ҷустуҷӯи паёмҳо</string>
+    <string name="no_posts">Ҳоло паём нест</string>
+    <string name="no_posts_text">Паёмҳои каналҳое, ки обуна шудаед, дар ин ҷо пайдо мешаванд</string>
+    <string name="no_recommendations">Тавсия ёфт нашуд</string>
+    <string name="show_more">Бештар</string>
 </resources>

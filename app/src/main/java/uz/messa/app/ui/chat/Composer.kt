@@ -300,7 +300,7 @@ fun Composer(model: ChatModel, field: EmojiField) {
             val cancelPx = with(LocalDensity.current) { 120.dp.toPx() }
             val lockPx = with(LocalDensity.current) { 90.dp.toPx() }
             Box(
-                Modifier.size(56.dp).graphicsLayer { scaleX = big; scaleY = big; translationX = if (active && !locked) slide.coerceIn(-cancelPx, 0f) * .5f else 0f }
+                Modifier.size(FloatingToolbarDefaults.ContainerSize).graphicsLayer { scaleX = big; scaleY = big; translationX = if (active && !locked) slide.coerceIn(-cancelPx, 0f) * .5f else 0f }
                     .clip(shape).background(if (active) c.error else c.primary).semantics { role = Role.Button; contentDescription = if (canSend) t(R.string.send) else if (mode == 0) t(R.string.record_voice) else t(R.string.round_video) }
                     .pointerInput(Unit) {
                         awaitEachGesture {

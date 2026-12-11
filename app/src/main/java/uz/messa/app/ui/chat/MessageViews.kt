@@ -2,6 +2,15 @@
 
 package uz.messa.app.ui.chat
 
+import uz.messa.app.ui.common.mediaSize
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.font.FontFamily
+import uz.messa.app.ui.common.IcButton
+import uz.messa.app.ui.common.copyText
+import androidx.compose.ui.graphics.graphicsLayer
 import uz.messa.app.i18n.t
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -126,23 +135,82 @@ fun openFile(context: Context, path: String, mime: String?) {
     } catch (e: ActivityNotFoundException) { context.toast(t(R.string.no_app_can_open_this_file)) } catch (e: IllegalArgumentException) { context.toast(t(R.string.couldn_t_open_the_file)) }
 }
 
+private val LATEX = setOf("latex", "tex", "math", "katex")
+
+private fun isBlock(e: TdApi.TextEntity) = e.type is TdApi.TextEntityTypePre || e.type is TdApi.TextEntityTypePreCode || e.type is TdApi.TextEntityTypeBlockQuote || e.type is TdApi.TextEntityTypeExpandableBlockQuote
+
+/** Bo'lak boshidagi va oxiridagi bo'sh qatorlarni olib tashlaydi (blok atrofidagi \n lar). */
+private fun trimLines(t: TdApi.FormattedText): TdApi.FormattedText {
+    var a = 0; var b = t.text.length
+    while (a < b && t.text[a] == '\n') a++
+    while (b > a && t.text[b - 1] == '\n') b--
+    return if (a == 0 && b == t.text.length) t else sliceText(t, a, b)
+}
+
+/** Ichki matn: blok entity'lari olib tashlangan holda. */
+private fun inlineOnly(t: TdApi.FormattedText) = TdApi.FormattedText(t.text, t.entities.filterNot(::isBlock).toTypedArray())
+
 @Composable
 fun FormattedTextView(t: TdApi.FormattedText, onLink: (Link) -> Unit, modifier: Modifier = Modifier, color: Color = Color.Unspecified, size: Int = 0) {
-    // ```latex ... ``` bloklari formula sifatida chiziladi
-    val math = remember(t) { t.entities.filter { (it.type as? TdApi.TextEntityTypePreCode)?.language?.lowercase() in setOf("latex", "tex", "math", "katex") }.sortedBy { it.offset } }
-    if (math.isNotEmpty()) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            var pos = 0
-            val tc = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface
-            for (e in math) {
-                if (e.offset > pos) sliceText(t, pos, e.offset).takeIf { it.text.isNotBlank() }?.let { FormattedTextView(it, onLink, color = color, size = size) }
-                uz.messa.app.ui.rich.LatexBlock(t.text.substring(e.offset, e.offset + e.length).trim(), tc, MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge, Modifier.padding(vertical = 4.dp))
-                pos = e.offset + e.length
-            }
-            if (pos < t.text.length) sliceText(t, pos, t.text.length).takeIf { it.text.isNotBlank() }?.let { FormattedTextView(it, onLink, color = color, size = size) }
-        }
-        return
+    // Kod bloklari, iqtiboslar va ```latex``` formulalari alohida blok bo'lib chiziladi; qolgani - oddiy matn
+    val blocks = remember(t) {
+        val out = ArrayList<TdApi.TextEntity>()
+        t.entities.filter(::isBlock).sortedBy { it.offset }.forEach { e -> if (out.lastOrNull()?.let { e.offset < it.offset + it.length } != true) out += e }
+        out
     }
+    if (blocks.isEmpty()) { InlineText(t, onLink, modifier, color, size); return }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var pos = 0
+        val tc = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.onSurface
+        for (e in blocks) {
+            if (e.offset > pos) trimLines(sliceText(t, pos, e.offset)).takeIf { it.text.isNotBlank() }?.let { InlineText(inlineOnly(it), onLink, color = color, size = size) }
+            val part = sliceText(t, e.offset, e.offset + e.length)
+            when (val k = e.type) {
+                is TdApi.TextEntityTypePreCode -> if (k.language.lowercase() in LATEX) uz.messa.app.ui.rich.LatexBlock(part.text.trim(), tc, MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge, Modifier.padding(vertical = 4.dp))
+                    else CodeView(part.text.trim('\n'), k.language, tc)
+                is TdApi.TextEntityTypePre -> CodeView(part.text.trim('\n'), "", tc)
+                else -> QuoteView(inlineOnly(trimLines(part)), e.type is TdApi.TextEntityTypeExpandableBlockQuote, onLink, color, size)
+            }
+            pos = e.offset + e.length
+        }
+        if (pos < t.text.length) trimLines(sliceText(t, pos, t.text.length)).takeIf { it.text.isNotBlank() }?.let { InlineText(inlineOnly(it), onLink, color = color, size = size) }
+    }
+}
+
+/** Kod bloki: til nomi, nusxalash tugmasi, monospace va gorizontal aylantirish. */
+@Composable
+private fun CodeView(code: String, language: String, tc: Color) {
+    val context = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = tc.copy(alpha = .08f), contentColor = tc) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(language.ifEmpty { t(R.string.code_2) }, Modifier.weight(1f), style = MaterialTheme.typography.labelMediumEmphasized, color = c.primary)
+                IcButton(R.drawable.ic_content_copy, t(R.string.copy), Modifier.size(36.dp), tint = tc.copy(alpha = .7f)) { context.copyText(code); context.toast(t(R.string.copied)) }
+            }
+            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, softWrap = false)
+        }
+    }
+}
+
+/** Iqtibos: chap chiziq va fon; yig'iladigan iqtibos 3 qatordan keyin bosib ochiladi. */
+@Composable
+private fun QuoteView(t: TdApi.FormattedText, expandable: Boolean, onLink: (Link) -> Unit, color: Color, size: Int) {
+    val c = MaterialTheme.colorScheme
+    var open by remember(t) { mutableStateOf(!expandable) }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = c.primary.copy(alpha = .1f)) {
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).then(if (expandable) Modifier.clickable { open = !open } else Modifier)) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(c.primary))
+            Box(Modifier.weight(1f).padding(start = 10.dp, end = if (expandable) 30.dp else 10.dp, top = 6.dp, bottom = 6.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
+                InlineText(t, onLink, if (open) Modifier else Modifier.heightIn(max = 72.dp).clipToBounds(), color, size)
+            }
+            if (expandable) Ic(R.drawable.ic_expand_more, null, Modifier.padding(top = 6.dp, end = 6.dp).size(20.dp).graphicsLayer { rotationZ = if (open) 180f else 0f }, c.primary)
+        }
+    }
+}
+
+@Composable
+private fun InlineText(t: TdApi.FormattedText, onLink: (Link) -> Unit, modifier: Modifier = Modifier, color: Color = Color.Unspecified, size: Int = 0) {
     val c = MaterialTheme.colorScheme
     var revealed by remember(t) { mutableStateOf(false) }
     val s = LocalSettings.current
@@ -240,7 +308,7 @@ private fun MediaBox(m: TdApi.Message, size: TdApi.PhotoSize?, mini: TdApi.Minit
     if (size == null) return
     var hidden by remember(m.id) { mutableStateOf(spoiler) }
     val f = rememberTdFile(size.photo, priority = 24)
-    Box((modifier ?: Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(ratio(size.width, size.height))).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else a.openMedia(m) }, Alignment.Center) {
+    Box((modifier ?: Modifier.mediaSize(ratio(size.width, size.height), 420.dp)).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else a.openMedia(m) }, Alignment.Center) {
         TdImage(size.photo, mini, if (hidden) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize(), priority = 24)
         if (hidden) Ic(R.drawable.ic_visibility_off, t(R.string.show), Modifier.size(40.dp), Color.White)
         else if (f != null && f.busy) FileProgress(f, m)
@@ -252,7 +320,7 @@ private fun VideoBox(m: TdApi.Message, c: TdApi.MessageVideo, a: BubbleActions, 
     val v = c.video
     val f = rememberTdFile(v.video, download = false)
     var hidden by remember(m.id) { mutableStateOf(c.hasSpoiler || c.isSecret) }
-    Box((modifier ?: Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(ratio(v.width, v.height))).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else a.openMedia(m) }, Alignment.Center) {
+    Box((modifier ?: Modifier.mediaSize(ratio(v.width, v.height), 420.dp)).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else a.openMedia(m) }, Alignment.Center) {
         val still = c.cover?.sizes?.lastOrNull()?.photo ?: v.thumbnail?.file
         TdImage(still, v.minithumbnail, if (hidden) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize())
         if (f != null && f.busy) FileProgress(f, m) else PlayBadge()
@@ -272,7 +340,7 @@ private fun GifBox(m: TdApi.Message, c: TdApi.MessageAnimation, a: BubbleActions
     val auto = LocalSettings.current.autoplay
     var play by remember(m.id) { mutableStateOf(auto) }
     val f = rememberTdFile(g.animation, download = play)
-    Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(ratio(g.width, g.height)).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (!play) play = true else a.openMedia(m) }, Alignment.Center) {
+    Box(Modifier.mediaSize(ratio(g.width, g.height), 360.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (!play) play = true else a.openMedia(m) }, Alignment.Center) {
         val path = f?.path
         if (path != null && play && g.mimeType.startsWith("video")) LoopVideo(path, Modifier.fillMaxSize())
         else TdImage(if (g.mimeType == "image/gif" && path != null) g.animation else g.thumbnail?.file?.takeIf { g.thumbnail?.format !is TdApi.ThumbnailFormatMpeg4 }, g.minithumbnail, Modifier.fillMaxSize())
