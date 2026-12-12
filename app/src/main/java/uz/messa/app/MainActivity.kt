@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
         setContent { Root() }
     }
 
+    override fun onStart() { super.onStart(); uz.messa.app.ui.extra.AppLock.onStart(messa.prefs.settings.value) }
+    override fun onStop() { super.onStop(); uz.messa.app.ui.extra.AppLock.onStop() }
+
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
 
     private fun handle(i: Intent) {
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
             "chat" -> i.getLongExtra("chatId", 0).takeIf { it != 0L }?.let { id -> whenReady { messa.td.tryOrNull(TdApi.GetChat(id))?.let { openChat(it) } } }
             Intent.ACTION_VIEW -> i.dataString?.let { url -> whenReady { LinkOpener(this, nav).open(Link.Url(url)) } }
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { nav.go(Route.ShareText(it)) }
+            uz.messa.app.calls.GroupCallService.ACTION_OPEN -> whenReady { if (nav.stack.lastOrNull() != Route.GroupCall && uz.messa.app.calls.GroupCalls.instance.state.value != null) nav.go(Route.GroupCall) }
             uz.messa.app.calls.CallService.ACTION_OPEN -> whenReady { if (nav.stack.lastOrNull() != Route.Call && messa.calls.state.value != null) nav.go(Route.Call) }
             uz.messa.app.calls.CallService.ACTION_ACCEPT -> whenReady {
                 if (nav.stack.lastOrNull() != Route.Call) nav.go(Route.Call)
@@ -86,6 +90,10 @@ class MainActivity : ComponentActivity() {
                 val ready = auth is TdApi.AuthorizationStateReady
                 LaunchedEffect(ready, settings.keepAlive) { KeepAliveService.set(this@MainActivity, ready && settings.keepAlive) }
                 LaunchedEffect(auth) { if (auth is TdApi.AuthorizationStateLoggingOut) nav.home() }
+                val locked by uz.messa.app.ui.extra.AppLock.locked.collectAsState()
+                // PIN o'rnatilgan bo'lsa, so'nggi ilovalar ro'yxatida tarkib ko'rinmaydi
+                LaunchedEffect(settings.passcode.isNotEmpty()) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(settings.passcode.isEmpty()) }
+                if (settings.passcode.isNotEmpty() && locked && hasKeys && ready) { uz.messa.app.ui.extra.LockScreen(); return@Surface }
                 when {
                     !hasKeys -> ApiKeysScreen()
                     ready -> { AskNotifications(); CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } }

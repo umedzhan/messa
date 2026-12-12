@@ -382,8 +382,11 @@ private fun StoriesRow() {
 @Composable
 private fun StoryBubble(name: String, ring: Boolean, unread: Boolean, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit, badge: (() -> Unit)? = null, avatar: @Composable () -> Unit) {
     Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onClick)) {
-            if (ring) StoryRing(unread, shape) { avatar() } else Box(Modifier.padding(5.dp)) { avatar() }
+        // Faqat avatar qirqiladi: "+" belgisi chetga chiqib tursa ham kesilmaydi
+        Box {
+            Box(Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onClick)) {
+                if (ring) StoryRing(unread, shape) { avatar() } else Box(Modifier.padding(5.dp)) { avatar() }
+            }
             if (badge != null) Box(
                 Modifier.align(Alignment.BottomEnd).size(26.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary).clickable(onClick = badge), Alignment.Center,
             ) { Ic(R.drawable.ic_add, t(R.string.add_story), Modifier.size(18.dp), MaterialTheme.colorScheme.onTertiary) }

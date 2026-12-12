@@ -228,3 +228,88 @@ extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_TgCalls_nativeCaptureS
 extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_TgCalls_nativeDestroyCapture(JNIEnv*, jclass, jlong c) {
     delete reinterpret_cast<std::shared_ptr<VideoCaptureInterface>*>(c);
 }
+
+// ---------------------------------------------------------------- Guruh qo'ng'iroqlari (video chatlar, ovoz)
+#include "group/GroupInstanceCustomImpl.h"
+#include "StaticThreads.h"
+
+namespace {
+struct GroupHolder {
+    std::unique_ptr<GroupInstanceCustomImpl> instance;
+    std::shared_ptr<PlatformContext> context;
+    jobject peer = nullptr;
+};
+jmethodID gNet = nullptr, gLevels = nullptr, gPayload = nullptr;
+
+void groupMethods(JNIEnv* env) {
+    if (gNet) return;
+    jclass c = env->FindClass("uz/messa/app/calls/GroupCalls");
+    gNet = env->GetMethodID(c, "onNetwork", "(Z)V");
+    gLevels = env->GetMethodID(c, "onLevels", "([I[F[Z)V");
+    gPayload = env->GetMethodID(c, "onJoinPayload", "(Ljava/lang/String;I)V");
+}
+GroupHolder* GH(jlong h) { return reinterpret_cast<GroupHolder*>(h); }
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupStart(JNIEnv* env, jobject thiz, jstring logPath) {
+    initWebRtc(env);
+    groupMethods(env);
+    auto h = new GroupHolder();
+    h->peer = env->NewGlobalRef(thiz);
+    jobject peer = h->peer;
+    h->context = std::make_shared<AndroidContext>(env, nullptr, thiz, false);
+    GroupInstanceDescriptor d;
+    d.threads = StaticThreads::getThreads();
+    d.config = GroupConfig{.need_log = false, .logPath = {str(env, logPath)}};
+    d.networkStateUpdated = [peer](GroupNetworkState s) { withEnv([&](JNIEnv* e) { e->CallVoidMethod(peer, gNet, (jboolean) s.isConnected); }); };
+    d.audioLevelsUpdated = [peer](GroupLevelsUpdate const& u) {
+        withEnv([&](JNIEnv* e) {
+            jsize n = (jsize) u.updates.size();
+            std::vector<jint> ss(n); std::vector<jfloat> lv(n); std::vector<jboolean> vc(n);
+            for (jsize i = 0; i < n; i++) {
+                ss[i] = (jint) u.updates[i].ssrc;
+                lv[i] = u.updates[i].value.isMuted ? 0.f : u.updates[i].value.level;
+                vc[i] = !u.updates[i].value.isMuted && u.updates[i].value.voice;
+            }
+            jintArray a = e->NewIntArray(n); jfloatArray b = e->NewFloatArray(n); jbooleanArray c = e->NewBooleanArray(n);
+            e->SetIntArrayRegion(a, 0, n, ss.data()); e->SetFloatArrayRegion(b, 0, n, lv.data()); e->SetBooleanArrayRegion(c, 0, n, vc.data());
+            e->CallVoidMethod(peer, gLevels, a, b, c);
+            e->DeleteLocalRef(a); e->DeleteLocalRef(b); e->DeleteLocalRef(c);
+        });
+    };
+    // requestMediaChannelDescriptions berilmaydi: shunda har bir kiruvchi ssrc ovoz kanali sifatida darhol qo'shiladi
+    d.initialEnableNoiseSuppression = true;
+    d.videoContentType = VideoContentType::None;
+    h->instance = std::make_unique<GroupInstanceCustomImpl>(std::move(d));
+    h->instance->setConnectionMode(GroupConnectionMode::GroupConnectionModeNone, false, true);
+    h->instance->emitJoinPayload([peer](GroupJoinPayload const& p) {
+        withEnv([&](JNIEnv* e) { jstring s = e->NewStringUTF(p.json.c_str()); e->CallVoidMethod(peer, gPayload, s, (jint) p.audioSsrc); e->DeleteLocalRef(s); });
+    });
+    return (jlong) h;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupJoined(JNIEnv* env, jobject, jlong h, jstring response) {
+    if (!h) return;
+    GH(h)->instance->setConnectionMode(GroupConnectionMode::GroupConnectionModeRtc, true, true);
+    GH(h)->instance->setJoinResponsePayload(str(env, response));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupMute(JNIEnv*, jobject, jlong h, jboolean m) { if (h) GH(h)->instance->setIsMuted(m); }
+
+extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupVolume(JNIEnv*, jobject, jlong h, jint ssrc, jdouble v) { if (h) GH(h)->instance->setVolume((uint32_t) ssrc, v); }
+
+extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupRemoveSsrcs(JNIEnv* env, jobject, jlong h, jintArray ssrcs) {
+    if (!h) return;
+    jsize n = env->GetArrayLength(ssrcs);
+    std::vector<jint> v(n); env->GetIntArrayRegion(ssrcs, 0, n, v.data());
+    GH(h)->instance->removeSsrcs(std::vector<uint32_t>(v.begin(), v.end()));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_uz_messa_app_calls_GroupCalls_nativeGroupStop(JNIEnv* env, jobject, jlong h) {
+    if (!h) return;
+    auto g = GH(h);
+    g->instance->stop(nullptr);
+    g->instance.reset();
+    env->DeleteGlobalRef(g->peer);
+    delete g;
+}

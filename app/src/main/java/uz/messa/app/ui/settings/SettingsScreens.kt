@@ -164,6 +164,10 @@ fun SettingsScreen(pad: PaddingValues) {
                     Row3(t(R.string.saved_messages), icon = R.drawable.ic_bookmark) { if (me != null) app.td.post(TdApi.CreatePrivateChat(me.id, false)) { c -> if (c is TdApi.Chat) android.os.Handler(android.os.Looper.getMainLooper()).post { nav.openChat(c.id) } } },
                     Row3(t(R.string.story_archive), icon = R.drawable.ic_amp_stories) { nav.go(Route.StoryArchive(app.store.selfId, true)) },
                     Row3(t(R.string.archived_chats), icon = R.drawable.ic_archive) { nav.go(Route.Archive) },
+                    Row3(t(R.string.saved_tags_and_chats), icon = R.drawable.ic_tag) { nav.go(Route.Saved) },
+                    Row3(t(R.string.stars), t(R.string.stars_sub), R.drawable.ic_star) { nav.go(Route.Stars) },
+                    Row3(t(R.string.my_stickers), icon = R.drawable.ic_sticker) { nav.go(Route.MyStickers) },
+                    Row3("Telegram Business", t(R.string.business_sub), R.drawable.ic_campaign) { nav.go(Route.Business) },
                 ),
             )
             Spacer(Modifier.height(16.dp))
@@ -213,6 +217,7 @@ private val SEEDS get() = listOf(0xFF6750A4, 0xFF0061A4, 0xFF006B5E, 0xFF386A20,
 @Composable
 fun AppearanceScreen() {
     val app = LocalContext.current.messa
+    val nav = LocalNav.current
     val s = LocalSettings.current
     fun set(f: (Settings) -> Settings) { app.prefs.update(f) }
     Page(t(R.string.appearance)) {
@@ -263,8 +268,12 @@ fun AppearanceScreen() {
                 Row3(t(R.string.expressive_motion), t(R.string.springy_animations), R.drawable.ic_animation, checked = s.expressiveMotion) { set { it.copy(expressiveMotion = !it.expressiveMotion) } },
                 Row3(t(R.string.autoplay_gifs_and_videos), icon = R.drawable.ic_gif_box, checked = s.autoplay) { set { it.copy(autoplay = !it.autoplay) } },
                 Row3(t(R.string.send_with_enter), icon = R.drawable.ic_keyboard, checked = s.sendOnEnter) { set { it.copy(sendOnEnter = !it.sendOnEnter) } },
+                Row3(t(R.string.compact_chat), t(R.string.compact_chat_sub), R.drawable.ic_view_agenda, checked = s.compactChat) { set { it.copy(compactChat = !it.compactChat) } },
+                Row3(t(R.string.chat_wallpaper), t(R.string.chat_wallpaper_sub), R.drawable.ic_image) { nav.go(Route.Wallpapers(0)) },
             ),
         )
+        SectionTitle(t(R.string.app_icon))
+        AppIconPicker()
     }
 }
 
@@ -319,7 +328,11 @@ fun PrivacyScreen() {
         SectionTitle(t(R.string.who_can_see))
         SegmentedGroup(items.mapIndexed { i, (t, ic, _) -> Row3(t, icon = ic, value = names.getOrNull(base(rules.getOrNull(i))) ?: "…") { edit = i } })
         SectionTitle(t(R.string.security))
-        SegmentedGroup(listOf(Row3(t(R.string.blocked_users), icon = R.drawable.ic_block) { nav.go(Route.Blocked) }, Row3(t(R.string.active_sessions), icon = R.drawable.ic_devices) { nav.go(Route.Devices) }))
+        SegmentedGroup(listOf(
+            Row3(t(R.string.passcode_lock), if (LocalSettings.current.passcode.isNotEmpty()) t(R.string.on) else t(R.string.off), R.drawable.ic_lock) { nav.go(Route.Passcode) },
+            Row3(t(R.string.two_step), icon = R.drawable.ic_key) { nav.go(Route.TwoStep) },
+            Row3(t(R.string.blocked_users), icon = R.drawable.ic_block) { nav.go(Route.Blocked) }, Row3(t(R.string.active_sessions), icon = R.drawable.ic_devices) { nav.go(Route.Devices) },
+        ))
     }
     if (edit >= 0) AlertDialog(
         { edit = -1 }, icon = { Ic(items[edit].second) }, title = { Text(items[edit].first) },
@@ -391,6 +404,7 @@ fun DevicesScreen() {
 @Composable
 fun StorageScreen() {
     val app = LocalContext.current.messa
+    val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var v by remember { mutableIntStateOf(0) }
@@ -405,6 +419,8 @@ fun StorageScreen() {
             Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(Fmt.size(total), style = MaterialTheme.typography.headlineMediumEmphasized); Text(t(R.string.total), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         SegmentedGroup(listOf(Row3(t(R.string.media_files), "${s.fileCount} ta", R.drawable.ic_image, value = Fmt.size(s.filesSize)) {}, Row3(t(R.string.database), icon = R.drawable.ic_storage, value = Fmt.size(s.databaseSize)) {}))
+        Spacer(Modifier.height(12.dp))
+        SegmentedGroup(listOf(Row3(t(R.string.auto_download), t(R.string.auto_download_sub), R.drawable.ic_download) { nav.go(Route.AutoDownload) }))
         val h = ButtonDefaults.MediumContainerHeight
         Button({
             busy = true

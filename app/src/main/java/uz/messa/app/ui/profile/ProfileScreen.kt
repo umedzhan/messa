@@ -1,5 +1,6 @@
 package uz.messa.app.ui.profile
 
+import androidx.compose.runtime.collectAsState
 import uz.messa.app.i18n.t
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -239,15 +241,35 @@ fun ProfileScreen(chatId: Long) {
                 if (rows.isNotEmpty()) { SectionTitle(t(R.string.info)); SegmentedGroup(rows) }
             }
             if (user != null && user.type is TdApi.UserTypeRegular) item("music") { Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(user.id, self) } }
-            if (user != null || sg?.isChannel == true) item("gifts") { uz.messa.app.ui.bot.GiftsRow(if (user != null) TdApi.MessageSenderUser(user.id) else TdApi.MessageSenderChat(chatId)) }
-            if (stories.isNotEmpty()) item("stories") {
-                SectionTitle(t(R.string.stories))
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(stories, { _, s -> s.id }) { i, s -> StoryTile(s, Modifier.width(112.dp)) { nav.go(Route.StoryViewer(chatId, stories.map { it.id }, i)) } }
-                    item { TextButton({ nav.go(Route.StoryArchive(chatId, false)) }, ButtonDefaults.shapes()) { Text(t(R.string.all)) } }
+            // Ulashilganlar: tablar tepada yopishib turadi (Newsfeed'dagi kabi)
+            val giftsOn = user != null || sg?.isChannel == true
+            val tabs = buildList {
+                add(PTab.MEDIA to t(R.string.media)); add(PTab.FILES to t(R.string.file)); add(PTab.MUSIC to t(R.string.music))
+                add(PTab.VOICE to t(R.string.sound)); add(PTab.LINKS to t(R.string.link))
+                if (stories.isNotEmpty() || self) add(PTab.STORIES to t(R.string.stories))
+                if (giftsOn) add(PTab.GIFTS to t(R.string.gift_short))
+            }
+            val cur = tabs.getOrNull(tab)?.first ?: PTab.MEDIA
+            item("sh") { SectionTitle(t(R.string.shared)) }
+            stickyHeader("tabs") {
+                val bar = look?.colors?.first() ?: MaterialTheme.colorScheme.surfaceContainer
+                val bg by androidx.compose.animation.animateColorAsState(if (collapsed) bar else Color.Transparent, label = "tabs")
+                // Ro'yxat shaffof sarlavha ostidan boshlanadi: yopishganda tablar sarlavha paneli tagiga suriladi
+                val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { pad.calculateTopPadding().roundToPx() }
+                Box(Modifier.offset {
+                    val info = listState.layoutInfo
+                    val it = info.visibleItemsInfo.firstOrNull { i -> i.key == "tabs" }
+                    androidx.compose.ui.unit.IntOffset(0, if (it == null) 0 else (topPx - (it.offset - info.viewportStartOffset)).coerceIn(0, topPx))
+                }.fillMaxWidth().background(bg).padding(vertical = 6.dp)) { uz.messa.app.ui.stories.ScrollTabs(tabs.map { it.second }, tab) { tab = it } }
+            }
+            item("tab_$cur") {
+                Spacer(Modifier.height(8.dp))
+                when (cur) {
+                    PTab.STORIES -> ProfileStories(chatId, stories)
+                    PTab.GIFTS -> uz.messa.app.ui.bot.GiftsRow(if (user != null) TdApi.MessageSenderUser(user.id) else TdApi.MessageSenderChat(chatId), mine = self, grid = true)
+                    else -> SharedMedia(chatId, cur)
                 }
             }
-            item("media") { SectionTitle(t(R.string.shared)); Connected(listOf(t(R.string.media), t(R.string.file), t(R.string.link), t(R.string.sound)), tab) { tab = it }; Spacer(Modifier.height(12.dp)); SharedMedia(chatId, tab) }
             if (info.members.isNotEmpty()) {
                 item("mh") { SectionTitle(t(R.string.members_x, info.members.size)) }
                 itemsIndexed(info.members, { _, x -> "u${Store.senderId(x.memberId)}" }) { i, x ->
@@ -309,21 +331,38 @@ private fun KeyPicture(hash: ByteArray, modifier: Modifier) {
     }
 }
 
+private enum class PTab { MEDIA, FILES, MUSIC, VOICE, LINKS, STORIES, GIFTS }
+
 @Composable
-private fun SharedMedia(chatId: Long, tab: Int) {
+private fun ProfileStories(chatId: Long, stories: List<TdApi.Story>) {
+    val nav = LocalNav.current
+    if (stories.isEmpty()) Text(t(R.string.empty), Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) {
+        stories.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { st -> StoryTile(st, Modifier.weight(1f)) { nav.go(Route.StoryViewer(chatId, stories.map { it.id }, stories.indexOf(st))) } }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        TextButton({ nav.go(Route.StoryArchive(chatId, false)) }, ButtonDefaults.shapes()) { Text(t(R.string.all)) }
+    }
+}
+
+@Composable
+private fun SharedMedia(chatId: Long, tab: PTab) {
     val app = LocalContext.current.messa
     val context = LocalContext.current
     val nav = LocalNav.current
     val list by produceState<List<TdApi.Message>?>(null, chatId, tab) {
         value = null
-        val f: TdApi.SearchMessagesFilter = when (tab) { 0 -> TdApi.SearchMessagesFilterPhotoAndVideo(); 1 -> TdApi.SearchMessagesFilterDocument(); 2 -> TdApi.SearchMessagesFilterUrl(); else -> TdApi.SearchMessagesFilterVoiceNote() }
+        val f: TdApi.SearchMessagesFilter = when (tab) { PTab.MEDIA -> TdApi.SearchMessagesFilterPhotoAndVideo(); PTab.FILES -> TdApi.SearchMessagesFilterDocument(); PTab.LINKS -> TdApi.SearchMessagesFilterUrl(); PTab.MUSIC -> TdApi.SearchMessagesFilterAudio(); else -> TdApi.SearchMessagesFilterVoiceNote() }
         value = app.td.tryOrNull(TdApi.SearchChatMessages(chatId, null, "", null, 0, 0, 90, f))?.messages?.toList().orEmpty()
     }
     val l = list
     when {
         l == null -> Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { LoadingIndicator() }
         l.isEmpty() -> Text(t(R.string.empty), Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        tab == 0 -> Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large), Arrangement.spacedBy(3.dp)) {
+        tab == PTab.MEDIA -> Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large), Arrangement.spacedBy(3.dp)) {
             l.take(30).chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     row.forEach { m ->
@@ -335,6 +374,14 @@ private fun SharedMedia(chatId: Long, tab: Int) {
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+        }
+        tab == PTab.MUSIC -> {
+            // Chatdagi musiqalar: bosilsa ro'yxat bo'yicha ketma-ket chaladi
+            val tracks = remember(l) { l.mapNotNull { m -> (m.content as? TdApi.MessageAudio)?.let { uz.messa.app.ui.media.Track.of(it.audio, "a${m.chatId}_${m.id}_") } } }
+            val st by app.audio.state.collectAsState()
+            Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                tracks.forEachIndexed { i, tr -> uz.messa.app.ui.media.TrackRow(tr, i, tracks.size, tr.key == st.key, st.playing) { app.audio.toggle(tr, tracks) } }
             }
         }
         else -> SegmentedGroup(

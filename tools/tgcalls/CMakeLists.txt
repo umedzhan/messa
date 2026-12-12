@@ -46,3 +46,18 @@ target_link_libraries(tgcalls_messa
         swscale_pre avformat_pre avcodec_pre swresample_pre vpx_pre dav1d_pre opus_pre yuv avutil_pre ssl_pre crypto_pre
         log z GLESv2 EGL android OpenSLES)
 target_link_options(tgcalls_messa PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--version-script=${CMAKE_HOME_DIRECTORY}/messa/exports.map")
+
+# Messa: -ffast-math yangi clang'da isnan/isinf tekshiruvlarini olib tashlaydi (WebRTC vaqt/kadr hisoblari NaN bo'lib, video qotadi).
+# Telegram bayroqlari PUBLIC (bog'liq targetlarga ham o'tadi), shuning uchun ham o'z, ham interfeys ro'yxatidan olib tashlanadi.
+foreach(T tgcalls tgcalls_tp voipandroid rnnoise tgcalls_messa)
+    if(TARGET ${T})
+        foreach(P COMPILE_OPTIONS INTERFACE_COMPILE_OPTIONS)
+            get_target_property(O ${T} ${P})
+            if(O)
+                list(REMOVE_ITEM O -ffast-math)
+                set_target_properties(${T} PROPERTIES ${P} "${O}")
+            endif()
+        endforeach()
+        target_compile_options(${T} PRIVATE -fno-fast-math)
+    endif()
+endforeach()

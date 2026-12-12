@@ -45,6 +45,17 @@ sealed interface Route {
     data object StorageUse : Route
     data object EditProfile : Route
     data object About : Route
+    data object Passcode : Route
+    data object TwoStep : Route
+    data object AutoDownload : Route
+    data class Wallpapers(val chatId: Long) : Route
+    data class Stats(val chatId: Long) : Route
+    data class Boosts(val chatId: Long) : Route
+    data object Stars : Route
+    data object Saved : Route
+    data object MyStickers : Route
+    data object Business : Route
+    data object GroupCall : Route
 }
 
 class NavModel : ViewModel() {

@@ -35,6 +35,10 @@ class Store {
     val myId = MutableStateFlow(0L)
     val storiesStealthUntil = MutableStateFlow(0)
     val stars = MutableStateFlow(0L)
+    /** Standart chat foni (yorug'/qorong'i) va emoji mavzulari. */
+    val defaultBg = MutableStateFlow<Pair<TdApi.Background?, TdApi.Background?>>(null to null)
+    val chatThemes = MutableStateFlow<List<TdApi.EmojiChatTheme>>(emptyList())
+    val savedTags = MutableStateFlow<List<TdApi.SavedMessagesTag>>(emptyList())
 
     /** Sessiya davomida o`zgarmaydi, kompozitsiyada o`qish xavfsiz. */
     val selfId: Long get() = myId.value
@@ -84,6 +88,12 @@ class Store {
             is TdApi.UpdateChatViewAsTopics -> chat(u.chatId) { it.viewAsTopics = u.viewAsTopics }
             is TdApi.UpdateChatBlockList -> chat(u.chatId) { it.blockList = u.blockList }
             is TdApi.UpdateChatHasProtectedContent -> chat(u.chatId) { it.hasProtectedContent = u.hasProtectedContent }
+            is TdApi.UpdateChatBackground -> chat(u.chatId) { it.background = u.background }
+            is TdApi.UpdateChatTheme -> chat(u.chatId) { it.theme = u.theme }
+            is TdApi.UpdateChatVideoChat -> chat(u.chatId) { it.videoChat = u.videoChat }
+            is TdApi.UpdateDefaultBackground -> defaultBg.value = if (u.forDarkTheme) defaultBg.value.first to u.background else u.background to defaultBg.value.second
+            is TdApi.UpdateEmojiChatThemes -> chatThemes.value = u.chatThemes.toList()
+            is TdApi.UpdateSavedMessagesTags -> if (u.savedMessagesTopicId == 0L) savedTags.value = u.tags.tags.toList()
             is TdApi.UpdateChatAccentColors -> chat(u.chatId) { it.accentColorId = u.accentColorId; it.backgroundCustomEmojiId = u.backgroundCustomEmojiId; it.upgradedGiftColors = u.upgradedGiftColors; it.profileAccentColorId = u.profileAccentColorId; it.profileBackgroundCustomEmojiId = u.profileBackgroundCustomEmojiId }
             is TdApi.UpdateChatFolders -> { folders.value = u.chatFolders.toList(); mainListPosition.value = u.mainChatListPosition }
             is TdApi.UpdateChatOnlineMemberCount -> { onlineCounts[u.chatId] = u.onlineMemberCount; bump() }

@@ -1,5 +1,6 @@
 package uz.messa.app.ui.stories
 
+import androidx.compose.foundation.horizontalScroll
 import uz.messa.app.i18n.t
 import android.content.Context
 import android.graphics.Bitmap
@@ -192,6 +193,20 @@ fun Connected(items: List<String>, selected: Int, onSelect: (Int) -> Unit) = Row
             i == selected, { onSelect(i) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
             shapes = when (i) { 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(); items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(); else -> ButtonGroupDefaults.connectedMiddleButtonShapes() },
         ) { Text(t, maxLines = 1) }
+    }
+}
+
+/** Ko'p tablar uchun: gorizontal aylanadigan bog'langan tugmalar guruhi. */
+@Composable
+fun ScrollTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        items.forEachIndexed { i, t ->
+            ToggleButton(
+                i == selected, { onSelect(i) }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                shapes = when (i) { 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(); items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(); else -> ButtonGroupDefaults.connectedMiddleButtonShapes() },
+            ) { Text(t, maxLines = 1) }
+        }
     }
 }
 

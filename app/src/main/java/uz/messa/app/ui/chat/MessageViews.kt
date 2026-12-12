@@ -265,6 +265,7 @@ fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
         is TdApi.MessageVenue -> PlaceView(c.venue.location, c.venue.title, c.venue.address)
         is TdApi.MessageContact -> ContactView(c.contact)
         is TdApi.MessagePoll -> PollView(m, c, a)
+        is TdApi.MessageGiveaway -> uz.messa.app.ui.extra.GiveawayCard(m, c)
         is TdApi.MessageStory -> StoryCard(c)
         is TdApi.MessageRichMessage -> RichMessageView(m, c.message, RichActions(a.link) { t -> a.model.press(m, t) { x -> a.link(x) } }, onText)
         is TdApi.MessageInvoice -> uz.messa.app.ui.bot.InvoiceView(m, c) { inv -> a.model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Pay(inv)) }
@@ -307,11 +308,16 @@ val TdApi.File.busy: Boolean get() = local.isDownloadingActive || remote.isUploa
 private fun MediaBox(m: TdApi.Message, size: TdApi.PhotoSize?, mini: TdApi.Minithumbnail?, spoiler: Boolean, a: BubbleActions, modifier: Modifier? = null) {
     if (size == null) return
     var hidden by remember(m.id) { mutableStateOf(spoiler) }
-    val f = rememberTdFile(size.photo, priority = 24)
-    Box((modifier ?: Modifier.mediaSize(ratio(size.width, size.height), 420.dp)).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else a.openMedia(m) }, Alignment.Center) {
-        TdImage(size.photo, mini, if (hidden) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize(), priority = 24)
+    // Avto-yuklash sozlamasi: chegaradan katta rasm bosilganda yuklanadi
+    val auto = remember(size.photo.id) { m.isOutgoing || uz.messa.app.ui.extra.AutoDl.allow(uz.messa.app.ui.extra.AutoDl.Kind.Photo, size.photo.size.takeIf { it > 0 } ?: size.photo.expectedSize) }
+    var manual by remember(m.id) { mutableStateOf(false) }
+    val f = rememberTdFile(size.photo, download = auto || manual, priority = 24)
+    val waiting = !auto && !manual && f?.path == null
+    Box((modifier ?: Modifier.mediaSize(ratio(size.width, size.height), 420.dp)).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (hidden) hidden = false else if (waiting) manual = true else a.openMedia(m) }, Alignment.Center) {
+        TdImage(size.photo, mini, if (hidden) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize(), download = auto || manual, priority = 24)
         if (hidden) Ic(R.drawable.ic_visibility_off, t(R.string.show), Modifier.size(40.dp), Color.White)
         else if (f != null && f.busy) FileProgress(f, m)
+        else if (waiting) Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Ic(R.drawable.ic_download, t(R.string.download), Modifier.size(28.dp), Color.White) }
     }
 }
 
@@ -338,7 +344,7 @@ private fun MediaLabel(t: String, modifier: Modifier) = Text(t, modifier.padding
 private fun GifBox(m: TdApi.Message, c: TdApi.MessageAnimation, a: BubbleActions) {
     val g = c.animation
     val auto = LocalSettings.current.autoplay
-    var play by remember(m.id) { mutableStateOf(auto) }
+    var play by remember(m.id) { mutableStateOf(auto && (m.isOutgoing || uz.messa.app.ui.extra.AutoDl.allow(uz.messa.app.ui.extra.AutoDl.Kind.Video, g.animation.size.takeIf { it > 0 } ?: g.animation.expectedSize))) }
     val f = rememberTdFile(g.animation, download = play)
     Box(Modifier.mediaSize(ratio(g.width, g.height), 360.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { if (!play) play = true else a.openMedia(m) }, Alignment.Center) {
         val path = f?.path

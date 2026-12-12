@@ -65,7 +65,7 @@ import uz.messa.app.ui.media.StickerView
 
 /** Profildagi olingan sovg'alar. [mine] - o'z profilim: yashirilganlar ham ko'rinadi, boshqarish va sotib olish mumkin. */
 @Composable
-fun GiftsRow(owner: TdApi.MessageSender, mine: Boolean = false) {
+fun GiftsRow(owner: TdApi.MessageSender, mine: Boolean = false, grid: Boolean = false) {
     val context = LocalContext.current
     val app = context.messa
     val scope = rememberCoroutineScope()
@@ -77,18 +77,16 @@ fun GiftsRow(owner: TdApi.MessageSender, mine: Boolean = false) {
         value = app.td.tryOrNull(TdApi.GetReceivedGifts("", owner, 0, false, false, false, false, false, false, false, false, false, "", 60))?.gifts?.toList().orEmpty()
     }
     val l = gifts ?: return
-    if (l.isEmpty() && !mine) return
+    if (l.isEmpty() && !mine && !grid) return
     fun run(f: TdApi.Function<*>, ok: String? = null) = scope.launch { try { app.td.send(f); ok?.let { context.toast(it) }; version++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
-    SectionTitle(if (l.isEmpty()) t(R.string.gift_short) else t(R.string.gifts_n, l.size))
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (mine) item("shop") {
-            Column(Modifier.width(96.dp).height(120.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer).clickable { shop = true }.padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    @Composable fun ShopTile(m: Modifier) {
+            Column(m.height(120.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer).clickable { shop = true }.padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Ic(R.drawable.ic_add, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(t(R.string.buy_gift), style = MaterialTheme.typography.labelMediumEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-        }
-        items(l, { it.receivedGiftId.ifEmpty { it.date.toString() + it.hashCode() } }) { g ->
-            Box(Modifier.width(96.dp).height(120.dp).clip(MaterialTheme.shapes.large).clickable { open = g }) {
+    }
+    @Composable fun Tile(g: TdApi.ReceivedGift, m: Modifier) {
+            Box(m.height(120.dp).clip(MaterialTheme.shapes.large).clickable { open = g }) {
                 when (val s = g.gift) {
                     is TdApi.SentGiftRegular -> Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(8.dp).alpha(if (mine && !g.isSaved) .5f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         s.gift.sticker?.let { StickerView(it, Modifier.size(64.dp)) }
@@ -103,6 +101,24 @@ fun GiftsRow(owner: TdApi.MessageSender, mine: Boolean = false) {
                 if (g.isPinned) Ic(R.drawable.ic_push_pin_fill, null, Modifier.align(Alignment.TopStart).padding(6.dp).size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mine && !g.isSaved) Ic(R.drawable.ic_visibility_off, t(R.string.hidden_from_profile), Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
+    }
+    if (grid) {
+        // Profil tablarida: 3 ustunli to'r
+        val cells: List<TdApi.ReceivedGift?> = (if (mine) listOf<TdApi.ReceivedGift?>(null) else emptyList()) + l
+        if (cells.isEmpty()) Text(t(R.string.empty), Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            cells.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { g -> if (g == null) ShopTile(Modifier.weight(1f)) else Tile(g, Modifier.weight(1f)) }
+                    repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    } else {
+        SectionTitle(if (l.isEmpty()) t(R.string.gift_short) else t(R.string.gifts_n, l.size))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mine) item("shop") { ShopTile(Modifier.width(96.dp)) }
+            items(l, { it.receivedGiftId.ifEmpty { it.date.toString() + it.hashCode() } }) { g -> Tile(g, Modifier.width(96.dp)) }
         }
     }
     if (shop) GiftShopSheet(owner) { shop = false; version++ }

@@ -133,14 +133,16 @@ fun CallScreen() {
                 RoundAction(R.drawable.ic_call, t(R.string.accept), Color(0xFF43A047)) {
                     mic.launch(if (ui.call.isVideo) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else arrayOf(Manifest.permission.RECORD_AUDIO))
                 }
-            } else if (!ended) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.Bottom) {
-                ToggleAction(R.drawable.ic_videocam, t(R.string.camera), ui.video) {
+            } else if (!ended) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceEvenly, Alignment.Bottom) {
+                // Har tugma teng joy oladi: uzun nomlar (tojikcha) bir-biriga yopishmaydi
+                val w = Modifier.weight(1f)
+                ToggleAction(R.drawable.ic_videocam, t(R.string.camera), ui.video, w) {
                     if (ui.video || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) app.calls.toggleVideo() else cam.launch(Manifest.permission.CAMERA)
                 }
-                if (ui.video) ToggleAction(R.drawable.ic_swap_horiz, t(R.string.flip), false) { app.calls.switchCamera() }
-                ToggleAction(R.drawable.ic_volume_up, t(R.string.speaker), ui.speaker) { app.calls.speaker() }
-                ToggleAction(if (ui.muted) R.drawable.ic_mic_off else R.drawable.ic_mic_fill, t(R.string.mute_mic), ui.muted) { app.calls.mute() }
-                RoundAction(R.drawable.ic_call_end, t(R.string.end_call), Color(0xFFE53935)) { app.calls.hangup() }
+                if (ui.video) ToggleAction(R.drawable.ic_swap_horiz, t(R.string.flip), false, w) { app.calls.switchCamera() }
+                ToggleAction(R.drawable.ic_volume_up, t(R.string.speaker), ui.speaker, w) { app.calls.speaker() }
+                ToggleAction(if (ui.muted) R.drawable.ic_mic_off else R.drawable.ic_mic_fill, t(R.string.mute_mic), ui.muted, w) { app.calls.mute() }
+                RoundAction(R.drawable.ic_call_end, t(R.string.end_call), Color(0xFFE53935), w, size = if (ui.video) 60 else 68) { app.calls.hangup() }
             } else TextButton({ nav.back() }, ButtonDefaults.shapes()) { Text(t(R.string.close), color = fg) }
             Spacer(Modifier.height(24.dp))
         }
@@ -155,18 +157,18 @@ fun CallScreen() {
 private fun incomingVideo(ui: uz.messa.app.calls.CallUi) = ui.call.isVideo && !ui.call.isOutgoing && ui.call.state is TdApi.CallStatePending
 
 @Composable
-private fun RoundAction(icon: Int, label: String, color: Color, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(onClick, IconButtonDefaults.shapes(), Modifier.size(76.dp), colors = IconButtonDefaults.filledIconButtonColors(color, Color.White)) { Ic(icon, label, Modifier.size(34.dp)) }
-        Text(label, Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+private fun RoundAction(icon: Int, label: String, color: Color, modifier: Modifier = Modifier, size: Int = 76, onClick: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(onClick, IconButtonDefaults.shapes(), Modifier.size(size.dp), colors = IconButtonDefaults.filledIconButtonColors(color, Color.White)) { Ic(icon, label, Modifier.size((size * .45f).dp)) }
+        Text(label, Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun ToggleAction(icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun ToggleAction(icon: Int, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         FilledIconButton(onClick, IconButtonDefaults.shapes(), Modifier.size(58.dp), colors = IconButtonDefaults.filledIconButtonColors(if (on) Color.White else Color.White.copy(alpha = .18f), if (on) Color.Black else Color.White)) { Ic(icon, label, Modifier.size(28.dp)) }
-        Text(label, Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Text(label, Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_bg_default">#E9DDFF</color>
+    <color name="icon_bg_dark">#1D1B20</color>
+    <color name="icon_bg_mint">#C4EED0</color>
+    <color name="icon_bg_ocean">#CDE5FF</color>
+    <color name="icon_bg_sunset">#FFDBCB</color>
+    <color name="icon_bg_rose">#FFD9E2</color>
+    <color name="icon_bg_mono">#FFFFFF</color>
+</resources>

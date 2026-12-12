@@ -59,6 +59,8 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     var attachments by mutableStateOf<List<Attachment>>(emptyList())
     var selected by mutableStateOf(setOf<Long>())
     var menuFor by mutableStateOf(0L)
+    /** Xabar ustidagi dialog: "translate" | "report" | "history". Menyu yopilgandan keyin ham ko'rinadi. */
+    var dialog by mutableStateOf<Pair<String, TdApi.Message>?>(null)
     /** To'liq reaksiya tanlash oynasi qaysi xabar uchun. */
     var reactPick by mutableStateOf<TdApi.Message?>(null)
     var highlight by mutableStateOf(0L)
@@ -187,7 +189,7 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
                 set(msgs.filterNot { it.id == u.oldMessageId || it.id == u.message.id } + Msg(u.message, 1))
                 toasts.tryEmit(t(R.string.not_sent_x, u.error.message))
             }
-            is TdApi.UpdateMessageContent -> if (u.chatId == chatId) edit(u.messageId) { it.content = u.newContent }
+            is TdApi.UpdateMessageContent -> if (u.chatId == chatId) edit(u.messageId) { uz.messa.app.ui.extra.EditHistory.onEdit(chatId, it.id, it.content, u.newContent); it.content = u.newContent }
             is TdApi.UpdateMessageEdited -> if (u.chatId == chatId) edit(u.messageId) { it.editDate = u.editDate; it.replyMarkup = u.replyMarkup }
             is TdApi.UpdateMessageInteractionInfo -> if (u.chatId == chatId) edit(u.messageId) { it.interactionInfo = u.interactionInfo }
             is TdApi.UpdateMessageIsPinned -> if (u.chatId == chatId) { edit(u.messageId) { it.isPinned = u.isPinned }; viewModelScope.launch { loadPinned() } }

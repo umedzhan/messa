@@ -148,7 +148,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
         when (k) {
             Route.Home -> HomeScreen(wide)
             Route.Archive -> ArchiveScreen()
-            is Route.Chat -> ChatScreen(k)
+            is Route.Chat -> uz.messa.app.ui.extra.ChatThemed(k.chatId) { ChatScreen(k) }
             is Route.Topics -> TopicsScreen(k.chatId)
             is Route.Profile -> ProfileScreen(k.chatId)
             is Route.NewGroup -> NewGroupScreen(k.channel)
@@ -186,6 +186,17 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             Route.StorageUse -> StorageScreen()
             Route.EditProfile -> EditProfileScreen()
             Route.About -> AboutScreen()
+            Route.Passcode -> uz.messa.app.ui.extra.PasscodeScreen()
+            Route.TwoStep -> uz.messa.app.ui.extra.TwoStepScreen()
+            Route.AutoDownload -> uz.messa.app.ui.extra.AutoDownloadScreen()
+            is Route.Wallpapers -> uz.messa.app.ui.extra.WallpapersScreen(k.chatId)
+            is Route.Stats -> uz.messa.app.ui.extra.StatsScreen(k.chatId)
+            is Route.Boosts -> uz.messa.app.ui.extra.BoostsScreen(k.chatId)
+            Route.Stars -> uz.messa.app.ui.extra.StarsScreen()
+            Route.Saved -> uz.messa.app.ui.extra.SavedScreen()
+            Route.MyStickers -> uz.messa.app.ui.extra.MyStickersScreen()
+            Route.Business -> uz.messa.app.ui.extra.BusinessScreen()
+            Route.GroupCall -> uz.messa.app.ui.calls.GroupCallScreen()
         }
     } }
 }

@@ -123,6 +123,7 @@ class Td(private val context: Context, private val store: Store) {
             _auth.value = obj.authorizationState
         }
         store.apply(obj)
+        uz.messa.app.ui.extra.EditHistory.onUpdate(obj)
         if (obj is TdApi.UpdateUser && obj.user.id == store.selfId) remember(obj.user)
         if (obj is TdApi.UpdateOption && obj.name == "my_id") store.me?.let(::remember)
         _updates.tryEmit(obj)

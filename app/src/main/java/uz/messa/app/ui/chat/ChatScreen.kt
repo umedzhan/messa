@@ -218,16 +218,19 @@ fun ChatScreen(route: Route.Chat) {
                         }
                     }
                 }
+                uz.messa.app.ui.calls.VideoChatBanner(chat)
                 MiniPlayer()
             }
         },
         bottomBar = { Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) { BottomArea(model, chat, text, rev) } },
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
+        // Xabarlar ro'yxati butun ekran bo'ylab: qadalgan xabar va yozish maydoni ustida "suzib" turadi
+        Box(Modifier.fillMaxSize()) {
+            uz.messa.app.ui.extra.ChatWallpaper(chat)
             when {
-                !model.ready -> LoadingBox()
-                model.items.isEmpty() -> Empty(model, chat)
-                else -> LazyColumn(Modifier.fillMaxSize(), list, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
+                !model.ready -> LoadingBox(Modifier.padding(pad))
+                model.items.isEmpty() -> Box(Modifier.padding(pad)) { Empty(model, chat) }
+                else -> LazyColumn(Modifier.fillMaxSize(), list, reverseLayout = true, contentPadding = PaddingValues(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 8.dp)) {
                     model.pending?.let { u ->
                         item("pending") {
                             Surface(Modifier.padding(10.dp).widthIn(max = 340.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -255,17 +258,25 @@ fun ChatScreen(route: Route.Chat) {
             }
             val away by remember { derivedStateOf { list.firstVisibleItemIndex > 4 } }
             AnimatedVisibility(
-                (away || !model.atNewest) && model.selected.isEmpty(), Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                (away || !model.atNewest) && model.selected.isEmpty(), Modifier.align(Alignment.BottomEnd).padding(pad).padding(16.dp),
                 enter = fadeIn() + scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()), exit = fadeOut() + scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),
             ) {
                 val n = chat?.unreadCount ?: 0
                 // Soya = 0 shart: hwui botiq shakl soyasini hisoblashda RenderThread'ni cheksiz aylantiradi (ANR)
                 BadgedBox({ if (n > 0 && route.topicId == 0) Badge { Text(Fmt.count(n)) } }) { SmallFloatingActionButton({ model.toNewest() }, shape = MaterialShapes.Cookie9Sided.toShape(), elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) { Ic(R.drawable.ic_keyboard_arrow_down, t(R.string.scroll_down)) } }
             }
-            SelectToolbar(model, Modifier.align(Alignment.BottomCenter)) { delete = it }
+            SelectToolbar(model, Modifier.align(Alignment.BottomCenter).padding(pad)) { delete = it }
         }
     }
     delete?.let { ids -> DeleteDialog(model, ids) { delete = null } }
+    model.dialog?.let { (kind, m) ->
+        val close = { model.dialog = null }
+        when (kind) {
+            "translate" -> uz.messa.app.ui.extra.TranslateDialog(m, close)
+            "report" -> uz.messa.app.ui.extra.ReportDialog(m.chatId, longArrayOf(m.id), close)
+            "history" -> uz.messa.app.ui.extra.EditHistoryDialog(m, close)
+        }
+    }
     invite?.let { (l, i) ->
         AlertDialog(
             { invite = null }, icon = { Ic(R.drawable.ic_group_add) }, title = { Text(i.title) }, text = { Text(listOf("${i.memberCount} a'zo", i.description).filter { it.isNotEmpty() }.joinToString("\n\n")) },
@@ -301,6 +312,8 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
     var menu by remember { mutableStateOf(false) }
     var ttl by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
+    var themes by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf(false) }
     val title = model.topic?.name ?: chat?.let { store.title(it) }.orEmpty()
     val sub = remember(rev, typing, model.topic) { chat?.let { c -> store.typingText(c, model.topicId) ?: if (model.topicId != 0) store.title(c) else store.subtitle(c) }.orEmpty() }
     TopAppBar(
@@ -331,11 +344,28 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
                     add(Triple(if (muted) t(R.string.unmute) else t(R.string.mute), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { chat?.let { setMuted(it, !muted) }; Unit })
                     if (privateChat || chat?.type is TdApi.ChatTypeBasicGroup) add(Triple(t(R.string.auto_delete), R.drawable.ic_timer) { ttl = true })
                 }
-                val b = buildList { if (privateChat) add(Triple(t(R.string.clear_history), R.drawable.ic_delete) { clear = true }) }
-                PopupMenu(menu, { menu = false }, listOf(a, b))
+                val sg = chat?.let { store.supergroup(it) }
+                val admin = sg?.status.let { it is TdApi.ChatMemberStatusCreator || it is TdApi.ChatMemberStatusAdministrator }
+                val joinGroup = uz.messa.app.ui.calls.rememberGroupJoiner()
+                val look = buildList {
+                    if (chat != null && chat.type !is TdApi.ChatTypeSecret && !(sg?.isChannel == true && !admin)) add(Triple(t(R.string.chat_theme), R.drawable.ic_palette) { themes = true })
+                    if (chat != null) add(Triple(t(R.string.chat_wallpaper), R.drawable.ic_image) { nav.go(Route.Wallpapers(chat.id)) })
+                    if (chat != null && admin && (chat.videoChat?.groupCallId ?: 0) == 0) add(Triple(t(R.string.start_video_chat), R.drawable.ic_groups) { joinGroup(chat.id) })
+                    if (sg != null && admin) {
+                        add(Triple(t(R.string.statistics), R.drawable.ic_poll) { nav.go(Route.Stats(chat.id)) })
+                        add(Triple(t(R.string.boosts), R.drawable.ic_trending_up) { nav.go(Route.Boosts(chat.id)) })
+                    }
+                }
+                val b = buildList {
+                    if (privateChat) add(Triple(t(R.string.clear_history), R.drawable.ic_delete) { clear = true })
+                    if (chat != null && !store.isSelf(chat) && chat.type !is TdApi.ChatTypeSecret) add(Triple(t(R.string.report), R.drawable.ic_flag) { report = true })
+                }
+                PopupMenu(menu, { menu = false }, listOf(a, look, b))
             }
         },
     )
+    if (themes && chat != null) uz.messa.app.ui.extra.ChatThemeSheet(chat.id, { nav.go(Route.Wallpapers(chat.id)) }) { themes = false }
+    if (report && chat != null) uz.messa.app.ui.extra.ReportDialog(chat.id, LongArray(0)) { report = false }
     if (ttl && chat != null) TtlDialog(chat) { s -> ttl = false; if (s >= 0) model.setTtl(s) }
     if (clear && chat != null) {
         var both by remember { mutableStateOf(false) }
@@ -502,7 +532,9 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val settings = LocalSettings.current
-    val mine = m.isOutgoing && !m.isChannelPost
+    val compact = settings.compactChat
+    // Ixcham rejimda hammasi chapda, pufaksiz, ekran bo'ylab (o'zimnikilar ham avatar va ism bilan)
+    val mine = m.isOutgoing && !m.isChannelPost && !compact
     val group = chat?.type is TdApi.ChatTypeBasicGroup || (chat?.type as? TdApi.ChatTypeSupergroup)?.isChannel == false || chat != null && store.isSelf(chat) && m.forwardInfo != null
     val ids = item.msgs.map { it.id }
     val selected = ids.any { it in model.selected }
@@ -540,18 +572,21 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
             .padding(start = 10.dp, end = 10.dp, top = if (item.first) 6.dp else 1.5.dp, bottom = 1.5.dp).offset { IntOffset(offset.value.roundToInt(), 0) }.scale(pickScale),
         if (mine) Arrangement.End else Arrangement.Start, Alignment.Bottom,
     ) {
-        if (group && !mine) {
+        if (compact) {
+            if (item.first) SenderAvatar(m.senderId, 36.dp, Modifier.clip(CircleShape).clickable { openSender(m.senderId, nav, a) }) else Spacer(Modifier.width(36.dp))
+            Spacer(Modifier.width(8.dp))
+        } else if (group && !mine) {
             if (item.last) SenderAvatar(m.senderId, 36.dp, Modifier.clip(CircleShape).clickable { openSender(m.senderId, nav, a) }) else Spacer(Modifier.width(36.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Column(Modifier.widthIn(max = 340.dp).weight(1f, false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        Column(if (compact) Modifier.weight(1f) else Modifier.widthIn(max = 340.dp).weight(1f, false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             val r = settings.bubbleRadius.dp
             val s = 6.dp
             val shape = if (mine) RoundedCornerShape(r, if (item.first) r else s, if (item.last) r else s, r) else RoundedCornerShape(if (item.first) r else s, r, r, if (item.last) r else s)
             val bg = if (mine) c.primaryContainer else c.surfaceContainerHigh
             val fg = if (mine) c.onPrimaryContainer else c.onSurface
             Box {
-                Surface(shape = shape, color = if (bareMsg) Color.Transparent else bg, contentColor = fg) {
+                Surface(Modifier.then(if (compact) Modifier.fillMaxWidth() else Modifier), shape = shape, color = if (bareMsg || compact) Color.Transparent else bg, contentColor = if (compact) c.onSurface else fg) {
                     Column(
                         Modifier.combinedClickable(
                             onClick = { if (selecting) toggle() else model.menuFor = m.id },
@@ -559,11 +594,15 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                             onDoubleClick = if (selecting) null else ({ haptic.performHapticFeedback(HapticFeedbackType.Confirm); model.react(m, TdApi.ReactionTypeEmoji("❤")) }),
                         ).padding(if (bareMsg) 0.dp else 4.dp).padding(vertical = if (bareMsg) 0.dp else 2.dp),
                     ) {
-                        if (group && !mine && item.first && !bareMsg) Text(store.senderName(m.senderId), Modifier.padding(horizontal = 12.dp).padding(top = 4.dp), style = MaterialTheme.typography.labelLargeEmphasized, color = accentText(Store.senderId(m.senderId)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (compact && item.first) Row(Modifier.padding(horizontal = 12.dp).padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
+                            Text(store.senderName(m.senderId), Modifier.weight(1f, false), style = MaterialTheme.typography.labelLargeEmphasized, color = if (m.isOutgoing) c.primary else accentText(Store.senderId(m.senderId)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("  " + Fmt.time(m.date), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                        }
+                        else if (group && !mine && item.first && !bareMsg) Text(store.senderName(m.senderId), Modifier.padding(horizontal = 12.dp).padding(top = 4.dp), style = MaterialTheme.typography.labelLargeEmphasized, color = accentText(Store.senderId(m.senderId)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (m.forwardInfo != null) ForwardView(m, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                         if (m.viaBotUserId != 0L) { val bot = store.users[m.viaBotUserId]?.usernames?.activeUsernames?.firstOrNull().orEmpty(); Text(t(R.string.via_x, bot), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.primary) }
                         if (m.replyTo != null) ReplyView(m, a, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                        ContentView(item.msgs, a, fg)
+                        ContentView(item.msgs, a, if (compact) c.onSurface else fg)
                         ReactionsRow(m, a, Modifier.padding(horizontal = 8.dp).padding(top = 6.dp))
                         MetaRow(m, lastRead, false, Modifier.align(Alignment.End).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 2.dp))
                     }
@@ -603,6 +642,10 @@ private fun MessageMenu(m: TdApi.Message, msgs: List<Msg>, model: ChatModel, a: 
         if (p?.canBePinned == true) add(Triple(if (m.isPinned) t(R.string.unpin) else t(R.string.pin), if (m.isPinned) R.drawable.ic_keep_off else R.drawable.ic_push_pin) { model.pin(m) })
         if (p?.canGetLink == true) add(Triple(t(R.string.copy_link), R.drawable.ic_link) { scope.launch { td.tryOrNull(TdApi.GetMessageLink(m.chatId, m.id, 0, 0, "", false, false))?.let { context.copyText(it.link) } } })
         if (p?.canRecognizeSpeech == true) add(Triple(t(R.string.transcribe), R.drawable.ic_translate) { model.transcribe(m) })
+        if (uz.messa.app.ui.extra.textOf(m.content)?.text?.isNotBlank() == true) add(Triple(t(R.string.translate), R.drawable.ic_translate) { model.dialog = "translate" to m })
+        if (m.editDate > 0) add(Triple(t(R.string.edit_history), R.drawable.ic_history) { model.dialog = "history" to m })
+        if (p?.canGetStatistics == true) add(Triple(t(R.string.statistics), R.drawable.ic_poll) { nav.go(Route.Stats(m.chatId)) })
+        if (p?.canReportChat == true) add(Triple(t(R.string.report), R.drawable.ic_flag) { model.dialog = "report" to m })
         (m.content as? TdApi.MessageAudio)?.let { a -> add(Triple(t(R.string.add_to_profile), R.drawable.ic_library_music) { scope.launch { uz.messa.app.ui.media.ProfileMusic.add(context, uz.messa.app.ui.media.Track.of(a.audio, "m${m.id}")) } }) }
         add(Triple(t(R.string.choose), R.drawable.ic_check_circle) { model.selected = model.selected + msgs.map { it.id } })
         if (p?.canBeDeletedForAllUsers == true || p?.canBeDeletedOnlyForSelf == true) add(Triple(t(R.string.delete), R.drawable.ic_delete, askDelete))
@@ -664,11 +707,10 @@ private fun BottomArea(model: ChatModel, chat: TdApi.Chat?, text: EmojiField, @S
     if (chat == null) return
     val store = model.store
     val nav = LocalNav.current
-    @Composable fun bar(label: String, action: (() -> Unit)?) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) {
-            if (action == null) Text(label, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            else { val h = ButtonDefaults.MediumContainerHeight; Button(action, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().height(h)) { Text(label, style = ButtonDefaults.textStyleFor(h)) } }
-        }
+    // Fonsiz: tugma/yozuv xabarlar ustida suzib turadi (yozish maydoni kabi)
+    @Composable fun bar(label: String, action: (() -> Unit)?) = Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) {
+        if (action == null) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) { Text(label, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+        else { val h = ButtonDefaults.MediumContainerHeight; Button(action, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().height(h)) { Text(label, style = ButtonDefaults.textStyleFor(h)) } }
     }
     val sg = store.supergroup(chat)
     val st = sg?.status ?: (chat.type as? TdApi.ChatTypeBasicGroup)?.let { store.basicGroups[it.basicGroupId]?.status }
