@@ -228,7 +228,7 @@ fun StoryArchiveScreen(chatId: Long, archive: Boolean) {
     }
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar({ Text(if (archive) t(R.string.story_archive) else t(R.string.stories)) }, subtitle = { Text("${list?.size ?: 0} ta") }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(if (archive) t(R.string.story_archive) else t(R.string.stories)) }, subtitle = { Text(t(R.string.x_items, list?.size ?: 0)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
     ) { pad ->
         val l = list
         when {
@@ -246,9 +246,21 @@ fun StoryTile(s: TdApi.Story, modifier: Modifier = Modifier, onClick: () -> Unit
     Box(modifier.aspectRatio(.6f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick), Alignment.Center) {
         when (val c = s.content) {
             is TdApi.StoryContentPhoto -> TdImage(c.photo.sizes.firstOrNull { it.width >= 320 }?.photo ?: c.photo.sizes.lastOrNull()?.photo, c.photo.minithumbnail, Modifier.fillMaxSize())
-            is TdApi.StoryContentVideo -> { TdImage(c.video.thumbnail?.file, c.video.minithumbnail, Modifier.fillMaxSize()); PlayBadge() }
+            is TdApi.StoryContentVideo -> { 
+                TdImage(c.video.thumbnail?.file, c.video.minithumbnail, Modifier.fillMaxSize())
+                Row(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Black.copy(alpha = .45f)).padding(start = 4.dp, end = 7.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(R.drawable.ic_play_arrow_fill, null, Modifier.size(14.dp), Color.White)
+                    Text(Fmt.duration(c.video.duration.toInt()), Modifier.padding(start = 2.dp), color = Color.White, style = MaterialTheme.typography.labelSmallEmphasized)
+                }
+            }
             else -> Ic(R.drawable.ic_amp_stories)
         }
-        s.interactionInfo?.let { Text("👁 ${Fmt.count(it.viewCount)}", Modifier.align(Alignment.BottomStart).padding(8.dp), color = Color.White, style = MaterialTheme.typography.labelMediumEmphasized) }
+        s.interactionInfo?.let {
+            // Och rasmda ham o'qilishi uchun to'q taglik
+            Row(Modifier.align(Alignment.BottomStart).padding(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ic(R.drawable.ic_visibility, null, Modifier.size(13.dp), Color.White)
+                Text(Fmt.count(it.viewCount), Modifier.padding(start = 4.dp), color = Color.White, style = MaterialTheme.typography.labelSmallEmphasized)
+            }
+        }
     }
 }

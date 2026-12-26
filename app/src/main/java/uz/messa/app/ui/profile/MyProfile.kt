@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,20 +21,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -56,15 +50,39 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import uz.messa.app.ui.common.IcButton
+import uz.messa.app.ui.common.UserAvatar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import uz.messa.app.R
@@ -74,11 +92,9 @@ import uz.messa.app.td.TdException
 import uz.messa.app.td.name
 import uz.messa.app.ui.LocalNav
 import uz.messa.app.ui.Route
-import uz.messa.app.ui.common.AvatarImage
 import uz.messa.app.ui.common.BackButton
 import uz.messa.app.ui.common.Ic
 import uz.messa.app.ui.common.Row3
-import uz.messa.app.ui.common.SectionTitle
 import uz.messa.app.ui.common.SegmentedGroup
 import uz.messa.app.ui.common.copyText
 import uz.messa.app.ui.common.rememberMorph
@@ -90,6 +106,9 @@ import uz.messa.app.ui.stories.Connected
 import uz.messa.app.ui.stories.StoryTile
 import uz.messa.app.ui.stories.copyToCache
 
+private enum class MyTab { STORIES, ARCHIVE, GIFTS }
+
+/** O'z profilim. Tartib Telegram iOS'dagidek: rasm va ism, tez amallar, ma'lumot, musiqa, so'ng yopishqoq tablar. */
 @Composable
 fun MyProfileScreen() {
     val context = LocalContext.current
@@ -99,84 +118,164 @@ fun MyProfileScreen() {
     storeRevision()
     val me = app.store.me ?: return
     var sheet by remember { mutableStateOf(false) }
-    var spin by remember { mutableStateOf(false) }
+    var qr by remember { mutableStateOf(false) }
     var birth by remember { mutableStateOf(false) }
     var infoV by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val cur = MyTab.entries[tab]
     val info by produceState<TdApi.UserFullInfo?>(null, me.id, infoV) { value = app.td.tryOrNull(TdApi.GetUserFullInfo(me.id)) }
-    val stories by produceState<List<TdApi.Story>>(emptyList(), me.id) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(me.id, 0, 30))?.stories?.toList().orEmpty() }
+    val storyRev by app.store.storyRevision.collectAsState()
+    val posted by produceState<List<TdApi.Story>?>(null, me.id, storyRev) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
+    val archived by produceState<List<TdApi.Story>?>(null, me.id, storyRev, cur == MyTab.ARCHIVE) { if (cur == MyTab.ARCHIVE) value = app.td.tryOrNull(TdApi.GetChatArchivedStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
     val status = me.emojiStatus
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
         if (u != null) scope.launch { copyToCache(context, u)?.let { f -> try { app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } }
     }
+    val pickStory = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
+        if (u != null) scope.launch { val video = context.contentResolver.getType(u)?.startsWith("video") == true; copyToCache(context, u)?.let { nav.go(Route.StoryPost(it.path, video)) } }
+    }
+    val addStory = { pickStory.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     val sb = TopAppBarDefaults.pinnedScrollBehavior()
-    val scroll = rememberScrollState()
-    val collapsed by remember { androidx.compose.runtime.derivedStateOf { scroll.value > 520 } }
+    val list = rememberLazyListState()
+    val limit = with(LocalDensity.current) { 170.dp.roundToPx() }
+    val collapsed by remember(limit) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > limit } }
+    val c = MaterialTheme.colorScheme
     val look = userLook(me)
     val onLook = look?.onColor()
-    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    ProfileScreenBackground(look, topInset + 64.dp + 16.dp + 84.dp, { scroll.value.toFloat() }) {
-    Scaffold(
-        Modifier.nestedScroll(sb.nestedScrollConnection),
-        containerColor = if (look != null) Color.Transparent else MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar({ androidx.compose.animation.AnimatedVisibility(collapsed) { Row(verticalAlignment = Alignment.CenterVertically) { uz.messa.app.ui.common.UserAvatar(me, 36.dp); Text(me.name(), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1) } } }, navigationIcon = { BackButton { nav.back() } }, actions = { TextButton({ nav.go(Route.EditProfile) }, ButtonDefaults.shapes()) { Text(t(R.string.edit)) } }, scrollBehavior = sb, colors = if (look != null) TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) look.colors.first() else Color.Transparent, scrolledContainerColor = if (collapsed) look.colors.first() else Color.Transparent, subtitleContentColor = onLook!!.copy(alpha = .8f), navigationIconContentColor = onLook!!, actionIconContentColor = onLook, titleContentColor = onLook) else TopAppBarDefaults.topAppBarColors(containerColor = if (collapsed) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)) },
-    ) { p ->
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = p.calculateTopPadding(), bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, spin)
-                    val rot by animateFloatAsState(if (spin) 60f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Box(Modifier.size(168.dp).rotate(rot).clip(shape).clickable { if (me.profilePhoto != null) scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(me.id, false))?.let { nav.go(Route.ProfilePhotos(it.id)) } } else spin = !spin }) { AvatarImage(me.profilePhoto?.big, me.profilePhoto?.minithumbnail, me.name(), me.id, 168.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot)) }
-                        Box(Modifier.size(52.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary).clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    ProfileScreenBackground(look, topInset + 64.dp + 8.dp + 72.dp, { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 5000f }) {
+        Scaffold(
+            Modifier.nestedScroll(sb.nestedScrollConnection),
+            containerColor = if (look != null) Color.Transparent else c.background,
+            topBar = {
+                val bar = if (!collapsed) Color.Transparent else look?.colors?.first() ?: c.surfaceContainer
+                val on = onLook ?: c.onSurface
+                TopAppBar(
+                    {
+                        AnimatedVisibility(collapsed, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) { UserAvatar(me, 36.dp); Text(me.name(), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    },
+                    navigationIcon = { BackButton { nav.back() } },
+                    actions = {
+                        IcButton(R.drawable.ic_qr_code_2, t(R.string.qr_code)) { qr = true }
+                        IcButton(R.drawable.ic_edit, t(R.string.edit)) { nav.go(Route.EditProfile) }
+                    },
+                    scrollBehavior = sb,
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar, navigationIconContentColor = on, actionIconContentColor = on, titleContentColor = on),
+                )
+            },
+        ) { pad ->
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 48.dp)) {
+                item("head") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val press = remember { MutableInteractionSource() }
+                        val pressed by press.collectIsPressedAsState()
+                        UserAvatar(
+                            me, 144.dp, shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, pressed),
+                            modifier = Modifier.clickable(press, null) {
+                                if (me.profilePhoto == null) pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                else scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(me.id, false))?.let { nav.go(Route.ProfilePhotos(it.id)) } }
+                            },
+                        )
+                        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(me.name(), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val id = status.emojiId()
+                            if (id != 0L) Box(Modifier.padding(start = 8.dp).size(if (status?.type is TdApi.EmojiStatusTypeUpgradedGift) 40.dp else 32.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), onLook ?: c.primary) }
+                        }
+                        Text(t(R.string.online), color = onLook?.copy(alpha = .85f) ?: c.primary, style = MaterialTheme.typography.bodyLarge)
+                        if (status != null && status.expirationDate > 0) Text(t(R.string.status_until_x, Fmt.full(status.expirationDate)), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = onLook?.copy(alpha = .7f) ?: c.onSurfaceVariant)
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(me.name(), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
-                        val id = status.emojiId()
-                        if (id != 0L) Box(Modifier.padding(start = 8.dp).size(if (status?.type is TdApi.EmojiStatusTypeUpgradedGift) 44.dp else 34.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) }
-                    }
-                    Text(if (me.isPremium) "Telegram Premium" else t(R.string.online), color = onLook?.copy(alpha = .85f) ?: MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
                 }
-            }
-            Spacer(Modifier.height(20.dp))
-            ButtonGroup({}, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                customItem({
-                    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    Button({ sheet = true }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp).animateWidth(src), interactionSource = src) { Ic(R.drawable.ic_mood, null, Modifier.size(20.dp)); Text(if (status == null) t(R.string.set_status) else t(R.string.change_status), Modifier.padding(start = 8.dp), maxLines = 1) }
-                }, {})
-                customItem({
-                    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    FilledTonalButton({ nav.go(Route.StoryArchive(me.id, true)) }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp).animateWidth(src), interactionSource = src, colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, contentColor = MaterialTheme.colorScheme.primary), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) { Ic(R.drawable.ic_amp_stories, null, Modifier.size(20.dp)); Text(t(R.string.stories), Modifier.padding(start = 8.dp)) }
-                }, {})
-            }
-            if (status != null && status.expirationDate > 0) Text(t(R.string.status_until_x, Fmt.full(status.expirationDate)), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SectionTitle(t(R.string.info), Modifier.fillMaxWidth())
-            SegmentedGroup(
-                buildList {
-                    add(Row3("+${me.phoneNumber}", t(R.string.phone), R.drawable.ic_call) { context.copyText("+${me.phoneNumber}") })
-                    me.usernames?.activeUsernames?.firstOrNull()?.let { u -> add(Row3("@$u", t(R.string.username_copy_link), R.drawable.ic_alternate_email) { context.copyText("https://t.me/$u") }) }
-                    add(Row3(info?.bio?.text?.ifEmpty { null } ?: t(R.string.write_about_yourself), t(R.string.bio), R.drawable.ic_info) { nav.go(Route.EditProfile) })
-                    add(Row3(t(R.string.profile_look), t(R.string.profile_look_sub), R.drawable.ic_palette) { nav.go(Route.ProfileColor) })
-                    val b = info?.birthdate
-                    add(Row3(b?.let { "${it.day}.${"%02d".format(it.month)}${if (it.year > 0) ".${it.year}" else ""}" } ?: t(R.string.add_birthday), t(R.string.birthday), R.drawable.ic_calendar_month) { if (info != null) birth = true })
-                },
-            )
-            Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(me.id, true) }
-            Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.bot.GiftsRow(TdApi.MessageSenderUser(me.id), mine = true) }
-            if (stories.isNotEmpty()) {
-                SectionTitle(t(R.string.stories_on_profile), Modifier.fillMaxWidth())
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(stories, { _, s -> s.id }) { i, s -> StoryTile(s, Modifier.width(112.dp)) { nav.go(Route.StoryViewer(me.id, stories.map { it.id }, i)) } }
+                item("actions") {
+                    ProfileActions(
+                        onLook, Modifier.padding(horizontal = 16.dp),
+                        Triple(t(R.string.status_short), R.drawable.ic_mood) { sheet = true }, Triple(t(R.string.color), R.drawable.ic_palette) { nav.go(Route.ProfileColor) },
+                        Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        Triple(t(R.string.story_2), R.drawable.ic_amp_stories, addStory),
+                    )
+                }
+                item("info") {
+                    val rows = buildList {
+                        val phone = uz.messa.app.ui.settings.prettyPhone(me.phoneNumber)
+                        if (phone.isNotEmpty()) add(Row3(phone, t(R.string.phone), R.drawable.ic_call) { context.copyText("+${me.phoneNumber}") })
+                        me.usernames?.activeUsernames?.firstOrNull()?.let { u -> add(Row3("@$u", t(R.string.username), R.drawable.ic_alternate_email) { context.copyText("https://t.me/$u") }) }
+                        info?.birthdate?.let { b -> add(Row3("%02d.%02d".format(b.day, b.month) + if (b.year > 0) ".${b.year}" else "", t(R.string.birthday), R.drawable.ic_calendar_month) { birth = true }) }
+                        // Bo'sh maydonlar qator egallamaydi; faqat bio uchun bitta taklif, qolgani "Tahrirlash"da
+                        info?.let { i ->
+                            val bio = i.bio?.text.orEmpty()
+                            if (bio.isEmpty()) add(Row3(t(R.string.write_about_yourself), icon = R.drawable.ic_edit) { nav.go(Route.EditProfile) }) else add(Row3(bio, t(R.string.bio), R.drawable.ic_info, onLong = { context.copyText(bio) }) { nav.go(Route.EditProfile) })
+                        }
+                    }
+                    Box(Modifier.padding(top = 16.dp)) { SegmentedGroup(rows) }
+                }
+                item("music") { Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(me.id, true) } }
+                stickyHeader("tabs") {
+                    ProfileTabsBar(list, collapsed, look, pad.calculateTopPadding()) { Connected(listOf(t(R.string.stories), t(R.string.archive), t(R.string.gifts)), tab) { tab = it } }
+                }
+                if (cur == MyTab.GIFTS) item("gifts") { uz.messa.app.ui.bot.GiftsRow(TdApi.MessageSenderUser(me.id), mine = true, grid = true) }
+                else {
+                    val l = if (cur == MyTab.STORIES) posted else archived
+                    if (l == null) item("load") { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { LoadingIndicator() } }
+                    else if (l.isEmpty()) item("empty") {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                            Text(t(if (cur == MyTab.STORIES) R.string.my_stories_empty else R.string.my_archive_empty), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, color = onLook?.copy(alpha = .85f) ?: c.onSurfaceVariant)
+                            Button(addStory, ButtonDefaults.shapes(), Modifier.height(48.dp)) { Ic(R.drawable.ic_add, null, Modifier.size(20.dp)); Text(t(R.string.add_story), Modifier.padding(start = 8.dp)) }
+                        }
+                    } else {
+                        items(l.chunked(3), { "s_${cur}_${it.first().id}" }) { row ->
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp), Arrangement.spacedBy(6.dp)) {
+                                row.forEach { s -> StoryTile(s, Modifier.weight(1f)) { nav.go(Route.StoryViewer(me.id, l.map { it.id }, l.indexOf(s))) } }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        if (l.size >= 60) item("all") { TextButton({ nav.go(Route.StoryArchive(me.id, cur == MyTab.ARCHIVE)) }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().padding(16.dp)) { Text(t(R.string.all)) } }
+                    }
                 }
             }
         }
     }
-    }
     if (sheet) EmojiStatusSheet(status) { sheet = false }
+    if (qr) uz.messa.app.ui.settings.MyQrSheet { qr = false }
     if (birth) BirthdateDialog(info?.birthdate, { birth = false }) { d ->
         birth = false
         scope.launch { try { app.td.send(TdApi.SetBirthdate(d)); infoV++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
     }
+}
+
+/** Profil ostidagi tez amallar: ikonka ustida, nomi ostida. [on] - rangli fon ustidagi matn rangi (null - oddiy fon). */
+@Composable
+fun ProfileActions(on: Color?, modifier: Modifier, vararg items: Triple<String, Int, () -> Unit>) =
+    ButtonGroup({}, modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEach { (label, icon, f) ->
+            customItem({
+                val src = remember { MutableInteractionSource() }
+                FilledTonalIconButton(
+                    f, IconButtonDefaults.shapes(), Modifier.weight(1f).height(60.dp).animateWidth(src), interactionSource = src,
+                    colors = if (on != null) IconButtonDefaults.filledTonalIconButtonColors(containerColor = on.copy(alpha = .14f), contentColor = on) else IconButtonDefaults.filledTonalIconButtonColors(),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Ic(icon, null, Modifier.size(22.dp))
+                        Text(label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }, {})
+        }
+    }
+
+/** Yopishqoq tablar ("tabs" kalitli stickyHeader ichida): ro'yxat shaffof panel ostidan boshlangani uchun yopishganda panel tagiga suriladi. */
+@Composable
+fun ProfileTabsBar(list: LazyListState, collapsed: Boolean, look: ProfileLook?, top: Dp, content: @Composable () -> Unit) {
+    val bar = look?.colors?.first() ?: MaterialTheme.colorScheme.surfaceContainer
+    val topPx = with(LocalDensity.current) { top.roundToPx() }
+    val stuck by remember(topPx) { derivedStateOf { list.layoutInfo.let { i -> i.visibleItemsInfo.firstOrNull { it.key == "tabs" }?.let { it.offset - i.viewportStartOffset < topPx } == true } } }
+    val bg by animateColorAsState(if (collapsed && stuck) bar else bar.copy(alpha = 0f), label = "tabs")
+    // zIndex: panel ostiga yetgan, lekin ro'yxat hali "yopishgan" demagan oraliqda keyingi qatorlar tablarni yopib qo'ymasin
+    Box(Modifier.zIndex(1f).offset {
+        val info = list.layoutInfo
+        val it = info.visibleItemsInfo.firstOrNull { i -> i.key == "tabs" }
+        IntOffset(0, if (it == null) 0 else (topPx - (it.offset - info.viewportStartOffset)).coerceIn(0, topPx))
+    }.fillMaxWidth().background(bg).padding(vertical = 8.dp)) { content() }
 }
 
 /** Tug'ilgan kun: sana tanlash, yilni ko'rsatmaslik va o'chirish. Kim ko'rishi - Maxfiylik sozlamalarida. */

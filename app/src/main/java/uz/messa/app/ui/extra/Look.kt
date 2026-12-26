@@ -285,9 +285,9 @@ fun AutoDownloadScreen() {
     val presets by AutoDl.presets.collectAsState()
     var edit by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<AutoDl.Net?>(null) }
     val names = listOf(t(R.string.off), t(R.string.preset_low), t(R.string.preset_medium), t(R.string.preset_high))
-    val nets = listOf(AutoDl.Net.Wifi to (t(R.string.on_wifi) to R.drawable.ic_language), AutoDl.Net.Mobile to (t(R.string.on_mobile) to R.drawable.ic_call), AutoDl.Net.Roaming to (t(R.string.on_roaming) to R.drawable.ic_public))
+    val nets = listOf(AutoDl.Net.Wifi to (t(R.string.on_wifi) to R.drawable.ic_language), AutoDl.Net.Mobile to (t(R.string.on_mobile) to R.drawable.ic_swap_horiz), AutoDl.Net.Roaming to (t(R.string.on_roaming) to R.drawable.ic_public))
     Page(t(R.string.auto_download)) {
-        Text(t(R.string.auto_download_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        uz.messa.app.ui.common.Note(t(R.string.auto_download_about))
         SegmentedGroup(nets.map { (n, p) -> Row3(p.first, describe(AutoDl.settingsFor(levels[n] ?: 0)), p.second, value = names[levels[n] ?: 0]) { edit = n } })
         if (presets == null) Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() }
     }

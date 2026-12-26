@@ -123,7 +123,7 @@ fun accentPair(id: Long): Pair<Color, Color> {
     val c = androidx.compose.material3.MaterialTheme.colorScheme
     return when ((id % 5 + 5).toInt() % 5) {
         0 -> c.primaryContainer to c.onPrimaryContainer
-        1 -> c.secondaryContainer to c.onSecondaryContainer
+        1 -> c.secondaryFixedDim to c.onSecondaryFixed
         2 -> c.tertiaryContainer to c.onTertiaryContainer
         3 -> c.primaryFixedDim to c.onPrimaryFixed
         else -> c.tertiaryFixedDim to c.onTertiaryFixed

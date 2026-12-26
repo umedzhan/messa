@@ -279,7 +279,7 @@ fun ChatScreen(route: Route.Chat) {
     }
     invite?.let { (l, i) ->
         AlertDialog(
-            { invite = null }, icon = { Ic(R.drawable.ic_group_add) }, title = { Text(i.title) }, text = { Text(listOf("${i.memberCount} a'zo", i.description).filter { it.isNotEmpty() }.joinToString("\n\n")) },
+            { invite = null }, icon = { Ic(R.drawable.ic_group_add) }, title = { Text(i.title) }, text = { Text(listOf(t(R.string.x_members, i.memberCount), i.description).filter { it.isNotEmpty() }.joinToString("\n\n")) },
             confirmButton = {
                 Button({
                     invite = null
@@ -334,12 +334,14 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
         actions = {
             if (chat != null && chat.messageAutoDeleteTime > 0) IcButton(R.drawable.ic_timer, t(R.string.timer), tint = MaterialTheme.colorScheme.tertiary) { ttl = true }
             val callUser = chat?.takeIf { it.type is TdApi.ChatTypePrivate && !store.isSelf(it) }?.let { store.user(it) }?.takeIf { it.type is TdApi.UserTypeRegular }
-            if (callUser != null) { val caller = uz.messa.app.ui.calls.rememberCaller(); val vcaller = uz.messa.app.ui.calls.rememberCaller(video = true); IcButton(R.drawable.ic_videocam, t(R.string.video_call)) { vcaller(callUser.id) }; IcButton(R.drawable.ic_call, t(R.string.call_short)) { caller(callUser.id) } }
+            if (callUser != null) { val caller = uz.messa.app.ui.calls.rememberCaller(); IcButton(R.drawable.ic_call, t(R.string.call_short)) { caller(callUser.id) } }
+            val videoCaller = uz.messa.app.ui.calls.rememberCaller(video = true)
             Box {
                 IcButton(R.drawable.ic_more_vert, t(R.string.menu)) { menu = true }
                 val muted = chat?.let { store.isMuted(it) } == true
                 val privateChat = chat?.type is TdApi.ChatTypePrivate || chat?.type is TdApi.ChatTypeSecret
                 val a = buildList {
+                    if (callUser != null) add(Triple(t(R.string.video_call), R.drawable.ic_videocam) { videoCaller(callUser.id) })
                     if (chat?.type !is TdApi.ChatTypeSecret) add(Triple(t(R.string.search), R.drawable.ic_search, search))
                     add(Triple(if (muted) t(R.string.unmute) else t(R.string.mute), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { chat?.let { setMuted(it, !muted) }; Unit })
                     if (privateChat || chat?.type is TdApi.ChatTypeBasicGroup) add(Triple(t(R.string.auto_delete), R.drawable.ic_timer) { ttl = true })
@@ -431,7 +433,7 @@ private fun SearchBarRow(model: ChatModel, close: () -> Unit) {
     val group = model.chat?.type.let { it is TdApi.ChatTypeBasicGroup || it is TdApi.ChatTypeSupergroup }
     Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
         TopAppBar(
-            { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search_in_chat)) }, singleLine = true, shape = CircleShape) },
+            { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search_in_chat)) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors()) },
             navigationIcon = { BackButton(close) },
             actions = {
                 if (model.searchIds.isNotEmpty()) {
@@ -476,7 +478,7 @@ fun MemberPicker(chatId: Long, close: () -> Unit, pick: (TdApi.MessageSender) ->
         close, title = { Text(t(R.string.from_whom)) },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search)) }, singleLine = true, shape = CircleShape)
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(t(R.string.search)) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors())
                 LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
                     items(members.size) { i ->
                         val mb = members[i]
@@ -570,7 +572,7 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                 }
             }
             .padding(start = 10.dp, end = 10.dp, top = if (item.first) 6.dp else 1.5.dp, bottom = 1.5.dp).offset { IntOffset(offset.value.roundToInt(), 0) }.scale(pickScale),
-        if (mine) Arrangement.End else Arrangement.Start, Alignment.Bottom,
+        if (mine) Arrangement.End else Arrangement.Start, if (compact) Alignment.Top else Alignment.Bottom,
     ) {
         if (compact) {
             if (item.first) SenderAvatar(m.senderId, 36.dp, Modifier.clip(CircleShape).clickable { openSender(m.senderId, nav, a) }) else Spacer(Modifier.width(36.dp))
@@ -585,18 +587,21 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
             val shape = if (mine) RoundedCornerShape(r, if (item.first) r else s, if (item.last) r else s, r) else RoundedCornerShape(if (item.first) r else s, r, r, if (item.last) r else s)
             val bg = if (mine) c.primaryContainer else c.surfaceContainerHigh
             val fg = if (mine) c.onPrimaryContainer else c.onSurface
+            // Giveaway kartasi dialog ochadi - u asosiy ranglarda qoladi
+            val own = mine && !bareMsg && m.content !is TdApi.MessageGiveaway
+            val scheme = if (own) remember(c) { ownBubble(c) } else c
             Box {
-                Surface(Modifier.then(if (compact) Modifier.fillMaxWidth() else Modifier), shape = shape, color = if (bareMsg || compact) Color.Transparent else bg, contentColor = if (compact) c.onSurface else fg) {
-                    Column(
-                        Modifier.combinedClickable(
+                MaterialTheme(colorScheme = scheme) { Surface(Modifier.then(if (compact) Modifier.fillMaxWidth() else Modifier), shape = shape, color = if (bareMsg || compact) Color.Transparent else bg, contentColor = if (compact) c.onSurface else fg) {
+                    TailLayout(
+                        item.msgs, Modifier.combinedClickable(
                             onClick = { if (selecting) toggle() else model.menuFor = m.id },
                             onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },
                             onDoubleClick = if (selecting) null else ({ haptic.performHapticFeedback(HapticFeedbackType.Confirm); model.react(m, TdApi.ReactionTypeEmoji("❤")) }),
                         ).padding(if (bareMsg) 0.dp else 4.dp).padding(vertical = if (bareMsg) 0.dp else 2.dp),
+                        { MetaRow(m, lastRead, false, Modifier.padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 3.dp)) },
                     ) {
                         if (compact && item.first) Row(Modifier.padding(horizontal = 12.dp).padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
                             Text(store.senderName(m.senderId), Modifier.weight(1f, false), style = MaterialTheme.typography.labelLargeEmphasized, color = if (m.isOutgoing) c.primary else accentText(Store.senderId(m.senderId)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("  " + Fmt.time(m.date), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
                         }
                         else if (group && !mine && item.first && !bareMsg) Text(store.senderName(m.senderId), Modifier.padding(horizontal = 12.dp).padding(top = 4.dp), style = MaterialTheme.typography.labelLargeEmphasized, color = accentText(Store.senderId(m.senderId)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (m.forwardInfo != null) ForwardView(m, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
@@ -604,15 +609,14 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                         if (m.replyTo != null) ReplyView(m, a, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                         ContentView(item.msgs, a, if (compact) c.onSurface else fg)
                         ReactionsRow(m, a, Modifier.padding(horizontal = 8.dp).padding(top = 6.dp))
-                        MetaRow(m, lastRead, false, Modifier.align(Alignment.End).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 2.dp))
                     }
-                }
+                } }
                 if (model.menuFor == m.id) MessageMenu(m, item.msgs, model, a) { askDelete(ids) }
             }
             val replies = item.msgs.firstNotNullOfOrNull { it.m.interactionInfo?.replyInfo }
             if (m.isChannelPost && replies != null) FilledTonalButton({
                 scope.launch { val t = model.thread(m); if (t != null) nav.openChat(t.chatId, 0, t.messages.lastOrNull()?.id ?: t.messageThreadId) }
-            }, ButtonDefaults.shapes(), Modifier.padding(top = 3.dp)) { Ic(R.drawable.ic_comment, null, Modifier.size(18.dp)); Text(if (replies.replyCount == 0) t(R.string.leave_a_comment) else "${Fmt.count(replies.replyCount)} izoh", Modifier.padding(start = 8.dp)) }
+            }, ButtonDefaults.shapes(), Modifier.padding(top = 3.dp)) { Ic(R.drawable.ic_comment, null, Modifier.size(18.dp)); Text(if (replies.replyCount == 0) t(R.string.leave_a_comment) else t(R.string.x_comments, Fmt.count(replies.replyCount)), Modifier.padding(start = 8.dp)) }
             InlineKeyboard(m, a)
         }
     }

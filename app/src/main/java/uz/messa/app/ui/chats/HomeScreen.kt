@@ -90,7 +90,7 @@ fun ArchiveScreen() {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             Modifier.nestedScroll(sb.nestedScrollConnection),
-            topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.archive)) }, subtitle = { Text(t(R.string.x_chats, rows?.size ?: 0)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+            topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(t(R.string.archive)) }, subtitle = { Text(t(R.string.x_chats, rows?.size ?: 0)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
         ) { p -> Box(Modifier.padding(top = p.calculateTopPadding())) { ChatList(m, rows, PaddingValues(bottom = 104.dp, top = 8.dp)) } }
         SelectionToolbar(m, true, Modifier.align(Alignment.BottomCenter))
     }

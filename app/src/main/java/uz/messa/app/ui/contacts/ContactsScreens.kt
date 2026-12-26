@@ -106,14 +106,14 @@ fun ContactsScreen(pad: PaddingValues) {
     var reload by remember { mutableStateOf(0) }
     var adding by remember { mutableStateOf(false) }
     val list = contacts(reload)
-    val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val sb = TopAppBarDefaults.pinnedScrollBehavior()
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) scope.launch { try { val n = importPhone(context); context.toast(t(R.string.x_contacts_are_on_telegram, n)); reload++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } } else context.toast(t(R.string.contacts_permission_denied))
     }
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.contacts)) }, subtitle = { Text(list?.let { t(R.string.x_x_online, it.size, it.count { u -> u.status is TdApi.UserStatusOnline }) } ?: "…") }, actions = { uz.messa.app.ui.common.IcButton(R.drawable.ic_refresh, t(R.string.sync)) { perm.launch(Manifest.permission.READ_CONTACTS) } }, scrollBehavior = sb) },
-        floatingActionButton = { MediumExtendedFloatingActionButton({ Text(t(R.string.add_contact)) }, { Ic(R.drawable.ic_person_add) }, { adding = true }, expanded = sb.state.collapsedFraction < .5f) },
+        topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.contacts), sb, list?.let { t(R.string.x_x_online, it.size, it.count { u -> u.status is TdApi.UserStatusOnline }) } ?: "…", actions = { uz.messa.app.ui.common.IcButton(R.drawable.ic_refresh, t(R.string.sync)) { perm.launch(Manifest.permission.READ_CONTACTS) } }) },
+        floatingActionButton = { androidx.compose.material3.SmallExtendedFloatingActionButton({ Text(t(R.string.add_contact)) }, { Ic(R.drawable.ic_person_add) }, { adding = true }, expanded = sb.state.overlappedFraction < .01f) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         when {
@@ -151,10 +151,10 @@ fun PickContactScreen(secret: Boolean) {
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar({ Text(if (secret) t(R.string.new_secret_chat) else t(R.string.new_chat)) }, subtitle = { Text(if (secret) t(R.string.end_to_end_encrypted) else t(R.string.select_a_contact)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(if (secret) t(R.string.new_secret_chat) else t(R.string.new_chat)) }, subtitle = { Text(if (secret) t(R.string.end_to_end_encrypted) else t(R.string.select_a_contact)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 32.dp)) {
-            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape) }
+            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors()) }
             if (!secret && q.isEmpty()) item {
                 SegmentedGroup(listOf(Row3(t(R.string.new_group), icon = R.drawable.ic_group_add) { nav.go(Route.NewGroup(false)) }, Row3(t(R.string.new_secret_chat), icon = R.drawable.ic_lock) { nav.back(); nav.go(Route.PickContact(true)) }, Row3(t(R.string.new_channel), icon = R.drawable.ic_campaign) { nav.go(Route.NewGroup(true)) }), Modifier.padding(bottom = 16.dp))
             }
@@ -198,7 +198,7 @@ fun NewGroupScreen(channel: Boolean) {
     }
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar({ Text(if (channel) t(R.string.new_channel) else t(R.string.new_group)) }, subtitle = { if (picked.isNotEmpty()) Text(t(R.string.x_members_selected, picked.size)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(if (channel) t(R.string.new_channel) else t(R.string.new_group)) }, subtitle = { if (picked.isNotEmpty()) Text(t(R.string.x_members_selected, picked.size)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
         floatingActionButton = { MediumExtendedFloatingActionButton({ Text(t(R.string.create)) }, { if (busy) LoadingIndicator() else Ic(R.drawable.ic_check) }, { if (!busy && name.isNotBlank()) create() else if (name.isBlank()) context.toast(t(R.string.enter_a_name)) }) },
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 120.dp)) {
@@ -235,7 +235,7 @@ fun PickChatScreen(title: String, send: suspend (Long) -> Unit) {
     }
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar({ Text(title) }, subtitle = { Text(if (picked.isEmpty()) t(R.string.select_a_chat_2) else t(R.string.x_selected, picked.size)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(title) }, subtitle = { Text(if (picked.isEmpty()) t(R.string.select_a_chat_2) else t(R.string.x_selected, picked.size)) }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
         floatingActionButton = {
             if (picked.isNotEmpty()) MediumExtendedFloatingActionButton({ Text(t(R.string.send)) }, { Ic(R.drawable.ic_send_fill) }, {
                 scope.launch { try { picked.forEach { send(it) }; if (picked.size == 1) nav.openChat(picked.first()) else { context.toast(t(R.string.sent)); nav.back() } } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
@@ -243,7 +243,7 @@ fun PickChatScreen(title: String, send: suspend (Long) -> Unit) {
         },
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 120.dp)) {
-            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape) }
+            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors()) }
             itemsIndexed(list, { _, r -> r.id }) { i, r ->
                 val c = app.store.chats[r.id]
                 SegmentedListItem(

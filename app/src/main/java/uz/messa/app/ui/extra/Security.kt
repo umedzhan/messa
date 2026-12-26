@@ -158,7 +158,7 @@ fun PasscodeScreen() {
         3 -> { PinPad(t(R.string.enter_passcode), error = t(R.string.wrong_passcode)) { p -> (AppLock.hash(p) == s.passcode).also { ok -> if (ok) { app.prefs.update { x -> x.copy(passcode = "") }; step = 0 } } }; return }
     }
     Page(t(R.string.passcode_lock)) {
-        Text(t(R.string.passcode_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        uz.messa.app.ui.common.Note(t(R.string.passcode_about))
         val on = s.passcode.isNotEmpty()
         SegmentedGroup(buildList {
             add(Row3(t(R.string.passcode_lock), if (on) t(R.string.on) else t(R.string.off), R.drawable.ic_lock, checked = on) { if (on) step = 3 else step = 1 })
@@ -190,13 +190,13 @@ fun TwoStepScreen() {
     Page(t(R.string.two_step)) {
         val st = state
         if (st == null) { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() }; return@Page }
-        Text(t(R.string.two_step_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        uz.messa.app.ui.common.Note(t(R.string.two_step_about))
         val pending = st.recoveryEmailAddressCodeInfo
         if (pending != null) {
             // Email tasdiqlash kodi kutilmoqda
             var code by remember { mutableStateOf("") }
             SectionTitle(t(R.string.confirm_email))
-            Text(t(R.string.code_sent_to, pending.emailAddressPattern), Modifier.padding(horizontal = 24.dp))
+            Text(t(R.string.code_sent_to, pending.emailAddressPattern), Modifier.padding(horizontal = 16.dp))
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t(R.string.code)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = MaterialTheme.shapes.large)
             Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 Button({ run(TdApi.CheckRecoveryEmailAddressCode(code), t(R.string.done)) }, shapes = ButtonDefaults.shapes(), enabled = code.isNotEmpty() && !busy) { Text(t(R.string.confirm)) }
@@ -235,7 +235,7 @@ fun TwoStepScreen() {
                 field(pw2, t(R.string.repeat_password)) { pw2 = it }
                 field(hint, t(R.string.password_hint), secret = false, kb = KeyboardType.Text) { hint = it }
                 if (!st.hasPassword) field(email, t(R.string.recovery_email_optional), secret = false, kb = KeyboardType.Email) { email = it }
-                if (pw2.isNotEmpty() && pw != pw2) Text(t(R.string.passwords_differ), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.error)
+                if (pw2.isNotEmpty() && pw != pw2) Text(t(R.string.passwords_differ), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                 Actions(busy, pw.isNotEmpty() && pw == pw2, { mode = 0 }) { run(TdApi.SetPassword(old, pw, hint, email.isNotBlank(), email.trim()), t(R.string.password_saved)) }
             }
             2 -> {

@@ -136,4 +136,11 @@ class LogicTest {
         assertEquals("«A» yaratildi", s.service(TdApi.MessageSupergroupChatCreate("A"), null))
         assertEquals("Qöllab-quvvatlanmaydigan xabar", s.preview(TdApi.MessageUnsupported()))
     }
+
+    @Test fun settingsSearchIgnoresAlphabet() {
+        fun f(s: String) = uz.messa.app.ui.settings.foldText(s)
+        assertEquals(f("O'chirish"), f("Öçiriş"))
+        assertEquals("tugilgan kun", f("Tuğilgan kun"))
+        assertEquals("+998 90 123 45 67", uz.messa.app.ui.settings.prettyPhone("998901234567"))
+    }
 }

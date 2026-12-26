@@ -465,7 +465,11 @@ private fun ChatRowItem(m: ChatListModel, r: ChatRow, index: Int, count: Int, op
             onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); m.toggle(r.id) },
             colors = ListItemDefaults.segmentedColors(containerColor = if (r.pinned) c.surfaceContainerHigh else c.surfaceContainerLow),
             leadingContent = {
-                if (r.story > 0 && !sel) Box(Modifier.offset(x = (-3).dp).clip(avatarShape(chat)).clickable { nav.go(Route.StoryViewer(r.id)) }) { StoryRing(r.story == 2, avatarShape(chat)) { ChatAvatar(chat, 46.dp, online = r.online) } }
+                // Halqa bilan ham o'lcham 52dp: matnlar bir chiziqda turadi; onlayn nuqtasi halqa ustida, qirqilmaydi
+                if (r.story > 0 && !sel) Box {
+                    Box(Modifier.clip(avatarShape(chat)).clickable { nav.go(Route.StoryViewer(r.id)) }) { StoryRing(r.story == 2, avatarShape(chat)) { ChatAvatar(chat, 42.dp) } }
+                    if (r.online) uz.messa.app.ui.common.OnlineDot(52.dp, Modifier.align(Alignment.BottomEnd))
+                }
                 else ChatAvatar(chat, 52.dp, selected = sel, online = r.online)
             },
             supportingContent = {

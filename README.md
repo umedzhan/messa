@@ -17,4 +17,15 @@ Kotlin · Jetpack Compose · Material 3 Expressive 1.5.0 · TDLib.
 - `app/.../td` – TDLib klienti, holat ombori, formatlash
 - `app/.../ui` – ekranlar; `notify` – bildirishnomalar va fon ulanishi; `data` – sozlamalar
 
-Release APK hozircha debug kalit bilan imzolanadi: tarqatishdan oldin o'z kalitingizni qo'ying.
+- `app/src/shots` – ekranlarni telefonsiz chizib ko'rish: `./gradlew :app:testDebugUnitTest -Pshots --tests '*ShotsTest*'`
+- `tools/tgcalls` – qo'ng'iroqlar kutubxonasini qayta yig'ish
+
+Release APK sukut bo'yicha debug kalit bilan imzolanadi: tarqatishdan oldin o'z kalitingizni qo'ying.
+Har kim o'z API kalitini ishlatishi kerak; `local.properties` git'ga qo'shilmaydi.
+
+## Litsenziya
+GPL-3.0 (`LICENSE`). Ichidagi boshqa loyihalar:
+- TDLib – Boost Software License 1.0 (`tdlib/LICENCE-TGX`)
+- tgcalls – LGPL-3.0, WebRTC – BSD, Telegram for Android qismlari – GPL-2.0 yoki undan keyingi (`tools/tgcalls/README.md`)
+
+Messa Telegram'ning rasmiy ilovasi emas va Telegram bilan bog'liq emas.

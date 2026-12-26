@@ -261,7 +261,7 @@ fun MusicScreen() {
     ) { p ->
         val t = m.tracks
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = p.calculateTopPadding(), bottom = p.calculateBottomPadding() + 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            item { OutlinedTextField(q, { q = it; m.search(it) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), placeholder = { Text(t(R.string.song_or_artist)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape) }
+            item { OutlinedTextField(q, { q = it; m.search(it) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), placeholder = { Text(t(R.string.song_or_artist)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors()) }
             when {
                 t == null -> item { Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { LoadingIndicator() } }
                 t.isEmpty() -> item { EmptyState(R.drawable.ic_library_music, t(R.string.no_music_found), t(R.string.audio_files_from_your_chats_are_collecte), Modifier.height(420.dp)) }

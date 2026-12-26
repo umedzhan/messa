@@ -142,7 +142,7 @@ private fun Store.members(n: Int, chatId: Long, channel: Boolean): String {
     if (n == 0) return if (channel) t(R.string.channel) else t(R.string.group)
     val online = onlineCounts[chatId] ?: 0
     val count = Fmt.count(n)
-    val base = if (channel) t(R.string.x_subscribers, count) else "$count a'zo"
+    val base = if (channel) t(R.string.x_subscribers, count) else t(R.string.x_members, count)
     return base + if (online > 1 && !channel) t(R.string.x_online, Fmt.count(online)) else ""
 }
 

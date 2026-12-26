@@ -26,7 +26,7 @@ sealed interface Link {
     data object Spoiler : Link
 }
 
-data class RichColors(val link: Color, val codeBg: Color, val spoiler: Color, val quote: Color)
+data class RichColors(val link: Color, val codeBg: Color, val spoiler: Color, val quote: Color, val underline: Boolean = false)
 
 /** TDLib entity'lari UTF-16 ofsetda, Kotlin String bilan bir xil. */
 fun richText(t: TdApi.FormattedText, colors: RichColors, revealed: Boolean, onLink: (Link) -> Unit): AnnotatedString = buildAnnotatedString {
@@ -39,7 +39,7 @@ fun richText(t: TdApi.FormattedText, colors: RichColors, revealed: Boolean, onLi
         if (s == end) continue
         val sub = t.text.substring(s, end)
         fun style(x: SpanStyle) = addStyle(x, s, end)
-        fun link(l: Link, st: SpanStyle = SpanStyle(colors.link)) =
+        fun link(l: Link, st: SpanStyle = SpanStyle(colors.link, textDecoration = if (colors.underline) TextDecoration.Underline else null)) =
             addLink(LinkAnnotation.Clickable("l$s", TextLinkStyles(st)) { onLink(l) }, s, end)
         when (val k = e.type) {
             is TdApi.TextEntityTypeBold -> style(SpanStyle(fontWeight = FontWeight.Bold))

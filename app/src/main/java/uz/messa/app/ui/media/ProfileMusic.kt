@@ -84,12 +84,19 @@ fun ProfileMusicSection(userId: Long, mine: Boolean) {
     }
     val (total, tracks) = data ?: return
     if (tracks.isEmpty() && !mine) return
+    if (tracks.isEmpty()) {
+        val nav = uz.messa.app.ui.LocalNav.current
+        Box(Modifier.padding(top = 12.dp)) { uz.messa.app.ui.common.SegmentedGroup(listOf(uz.messa.app.ui.common.Row3(t(R.string.profile_music_add), t(R.string.profile_music_empty), R.drawable.ic_music_note) { nav.go(uz.messa.app.ui.Route.Music) })) }
+        return
+    }
+    // O'z profilimda qisqaroq: ostidagi tablar tez ko'rinsin
+    val top = if (mine) 3 else 4
     val c = MaterialTheme.colorScheme
     val playingHere = tracks.any { it.key == s.key }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(t(R.string.profile_music), style = MaterialTheme.typography.titleMediumEmphasized, color = LocalSectionColor.current.takeOrElse { c.primary })
-            if (tracks.isNotEmpty()) Text("$total · ${Fmt.duration(tracks.sumOf { it.duration })}", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+            if (tracks.isNotEmpty()) Text("$total · ${Fmt.duration(tracks.sumOf { it.duration })}", style = MaterialTheme.typography.labelMedium, color = LocalSectionColor.current.takeOrElse { c.onSurfaceVariant })
         }
         if (tracks.isNotEmpty()) {
             FilledTonalIconButton({ if (!s.shuffle) app.audio.toggleShuffle(); app.audio.toggle(tracks.random(), tracks) }, shapes = IconButtonDefaults.shapes()) { Ic(R.drawable.ic_shuffle, t(R.string.shuffle)) }
@@ -98,12 +105,8 @@ fun ProfileMusicSection(userId: Long, mine: Boolean) {
             }
         }
     }
-    if (tracks.isEmpty()) {
-        Text(t(R.string.profile_music_empty), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-        return
-    }
-    val shown = if (all) tracks else tracks.take(4)
-    val more = tracks.size > 4
+    val shown = if (all) tracks else tracks.take(top)
+    val more = tracks.size > top
     Column(Modifier.padding(horizontal = 16.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         val n = shown.size + if (more) 1 else 0
         shown.forEachIndexed { i, tr ->

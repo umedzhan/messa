@@ -200,7 +200,7 @@ fun ProxyScreen() {
         list.forEach { p -> launch { pings[p.id] = app.td.tryOrNull(TdApi.PingProxy(p.proxy))?.let { "${(it.seconds * 1000).toInt()} ms" } ?: t(R.string.unavailable) } }
     }
     val anyOn = list.any { it.isEnabled }
-    Page(t(R.string.proxy), if (anyOn) (if (conn is TdApi.ConnectionStateReady) t(R.string.connected) else t(R.string.connecting)) else null) {
+    Page(t(R.string.proxy_title), if (anyOn) (if (conn is TdApi.ConnectionStateReady) t(R.string.connected) else t(R.string.connecting)) else null) {
         SegmentedGroup(
             listOf(
                 Row3(t(R.string.use_proxy), icon = R.drawable.ic_shield, checked = anyOn) { if (anyOn) run(TdApi.DisableProxy()) else list.firstOrNull()?.let { run(TdApi.EnableProxy(it.id)) } ?: run { add = true } },

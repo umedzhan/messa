@@ -195,7 +195,7 @@ fun ProfileScreen(chatId: Long) {
                 val main = buildList<Triple<String, Int, () -> Unit>> {
                     add(Triple(t(R.string.write), R.drawable.ic_chat_fill) { if (sg?.isForum == true) nav.go(Route.Topics(chatId)) else nav.openChat(chatId) })
                     if (canCall) add(Triple(t(R.string.call_short), R.drawable.ic_call) { caller(user!!.id) })
-                    if (!self) add(Triple(if (muted) t(R.string.unmute_2) else t(R.string.muted), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { setMuted(chat, !muted) })
+                    if (!self) add(Triple(if (muted) t(R.string.unmute_2) else t(R.string.mute_short), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { setMuted(chat, !muted) })
                     if (user == null && !self && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator)) add(Triple(t(R.string.manage), R.drawable.ic_settings) { nav.go(Route.ManageChat(chatId)) })
                 }
                 val extra = buildList<Triple<String, Int, () -> Unit>> {
@@ -232,7 +232,7 @@ fun ProfileScreen(chatId: Long) {
             }
             item("info") {
                 val rows = buildList {
-                    if (user?.phoneNumber?.isNotEmpty() == true) add(Row3("+${user.phoneNumber}", t(R.string.phone), R.drawable.ic_call) { context.copyText("+${user.phoneNumber}") })
+                    if (user?.phoneNumber?.isNotEmpty() == true) add(Row3(uz.messa.app.ui.settings.prettyPhone(user.phoneNumber), t(R.string.phone), R.drawable.ic_call) { context.copyText("+${user.phoneNumber}") })
                     if (username != null) add(Row3("@$username", t(R.string.username), R.drawable.ic_alternate_email) { context.copyText("@$username") })
                     if (info.bio.isNotEmpty()) add(Row3(info.bio, if (user != null) t(R.string.bio) else t(R.string.description), R.drawable.ic_info) { context.copyText(info.bio) })
                     if (info.link.isNotEmpty() && username == null) add(Row3(info.link, t(R.string.invite_link), R.drawable.ic_link) { context.copyText(info.link) })
@@ -252,15 +252,7 @@ fun ProfileScreen(chatId: Long) {
             val cur = tabs.getOrNull(tab)?.first ?: PTab.MEDIA
             item("sh") { SectionTitle(t(R.string.shared)) }
             stickyHeader("tabs") {
-                val bar = look?.colors?.first() ?: MaterialTheme.colorScheme.surfaceContainer
-                val bg by androidx.compose.animation.animateColorAsState(if (collapsed) bar else Color.Transparent, label = "tabs")
-                // Ro'yxat shaffof sarlavha ostidan boshlanadi: yopishganda tablar sarlavha paneli tagiga suriladi
-                val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { pad.calculateTopPadding().roundToPx() }
-                Box(Modifier.offset {
-                    val info = listState.layoutInfo
-                    val it = info.visibleItemsInfo.firstOrNull { i -> i.key == "tabs" }
-                    androidx.compose.ui.unit.IntOffset(0, if (it == null) 0 else (topPx - (it.offset - info.viewportStartOffset)).coerceIn(0, topPx))
-                }.fillMaxWidth().background(bg).padding(vertical = 6.dp)) { uz.messa.app.ui.stories.ScrollTabs(tabs.map { it.second }, tab) { tab = it } }
+                ProfileTabsBar(listState, collapsed, look, pad.calculateTopPadding()) { uz.messa.app.ui.stories.ScrollTabs(tabs.map { it.second }, tab) { tab = it } }
             }
             item("tab_$cur") {
                 Spacer(Modifier.height(8.dp))

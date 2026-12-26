@@ -220,7 +220,7 @@ fun BoostsScreen(chatId: Long) {
             SegmentedGroup(s.prepaidGiveaways.map { g -> Row3(prizeText(g.prize, g.winnerCount), t(R.string.boosts_x, g.boostCount), R.drawable.ic_auto_awesome) { launch = g } })
         }
         SectionTitle(t(R.string.boosters_x, boosts.size))
-        if (boosts.isEmpty()) Text(t(R.string.empty), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (boosts.isEmpty()) Text(t(R.string.empty), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         else SegmentedGroup(boosts.map { b ->
             val who = (b.source as? TdApi.ChatBoostSourcePremium)?.userId ?: (b.source as? TdApi.ChatBoostSourceGiftCode)?.userId ?: (b.source as? TdApi.ChatBoostSourceGiveaway)?.userId ?: 0L
             Row3(app.store.users[who]?.let { "${it.firstName} ${it.lastName}".trim() } ?: t(R.string.giveaway), t(R.string.boost_until_x, Fmt.full(b.expirationDate)), value = if (b.count > 1) "×${b.count}" else null,

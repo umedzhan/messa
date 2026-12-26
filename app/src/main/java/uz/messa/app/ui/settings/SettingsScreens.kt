@@ -84,6 +84,7 @@ import uz.messa.app.ui.common.BackButton
 import uz.messa.app.ui.emoji.StatusEmoji
 import uz.messa.app.ui.emoji.emojiId
 import uz.messa.app.ui.common.EmptyState
+import uz.messa.app.ui.common.Hue
 import uz.messa.app.ui.common.Ic
 import uz.messa.app.ui.common.LoadingBox
 import uz.messa.app.ui.common.Row3
@@ -105,111 +106,8 @@ fun Page(title: String, subtitle: String? = null, content: @Composable ColumnSco
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar({ Text(title) }, subtitle = subtitle?.let { { Text(it) } }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
-    ) { p -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(p).padding(bottom = 32.dp), content = content) }
-}
-
-/** Hisoblar: boshqasiga o'tish va yangi hisob qo'shish. */
-@Composable
-private fun AccountsBlock() {
-    val app = LocalContext.current.messa
-    val list by app.td.accounts.collectAsState()
-    val cur by app.td.current.collectAsState()
-    val others = list.filter { it.index != cur }
-    SegmentedGroup(
-        others.map { a ->
-            Row3(a.name.ifEmpty { t(R.string.account_n, a.index + 1) }, a.phone.takeIf { it.isNotEmpty() }?.let { "+$it" }, leading = { uz.messa.app.ui.common.AvatarImage(null, null, a.name.ifEmpty { "${a.index + 1}" }, a.userId, 40.dp) }) { app.td.switch(a.index) }
-        } + Row3(t(R.string.add_account), if (list.size >= 5) t(R.string.max_accounts) else null, R.drawable.ic_person_add) { if (list.size < 5) app.td.addAccount() },
-    )
-}
-
-@Composable
-fun SettingsScreen(pad: PaddingValues) {
-    val app = LocalContext.current.messa
-    val context = LocalContext.current
-    val nav = LocalNav.current
-    storeRevision()
-    val me = app.store.me
-    var out by remember { mutableStateOf(false) }
-    var emoji by remember { mutableStateOf(false) }
-    var lang by remember { mutableStateOf(false) }
-    val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()), contentWindowInsets = WindowInsets(0),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.settings)) }, scrollBehavior = sb) },
-    ) { p ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(p).padding(bottom = 24.dp)) {
-            Surface({ nav.go(Route.MyProfile) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(me, 76.dp, shape = MaterialShapes.Cookie9Sided.toShape())
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(me?.name().orEmpty(), Modifier.weight(1f, false), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1)
-                            StatusEmoji(me?.emojiStatus.emojiId(), Modifier.padding(start = 6.dp).size(24.dp))
-                        }
-                        Text(me?.phoneNumber?.let { "+$it" }.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        me?.usernames?.activeUsernames?.firstOrNull()?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium) }
-                    }
-                    Ic(R.drawable.ic_keyboard_arrow_right)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            AccountsBlock()
-            Spacer(Modifier.height(12.dp))
-            SegmentedGroup(
-                listOf(
-                    Row3(t(R.string.my_profile), t(R.string.photo_status_stories), R.drawable.ic_person) { nav.go(Route.MyProfile) },
-                    Row3(t(R.string.emoji_status), if (me?.emojiStatus != null) t(R.string.set) else t(R.string.custom_emoji_next_to_your_name), R.drawable.ic_mood) { emoji = true },
-                    Row3(t(R.string.music), t(R.string.all_songs_from_your_chats), R.drawable.ic_library_music) { nav.go(Route.Music) },
-                    Row3(t(R.string.saved_messages), icon = R.drawable.ic_bookmark) { if (me != null) app.td.post(TdApi.CreatePrivateChat(me.id, false)) { c -> if (c is TdApi.Chat) android.os.Handler(android.os.Looper.getMainLooper()).post { nav.openChat(c.id) } } },
-                    Row3(t(R.string.story_archive), icon = R.drawable.ic_amp_stories) { nav.go(Route.StoryArchive(app.store.selfId, true)) },
-                    Row3(t(R.string.archived_chats), icon = R.drawable.ic_archive) { nav.go(Route.Archive) },
-                    Row3(t(R.string.saved_tags_and_chats), icon = R.drawable.ic_tag) { nav.go(Route.Saved) },
-                    Row3(t(R.string.stars), t(R.string.stars_sub), R.drawable.ic_star) { nav.go(Route.Stars) },
-                    Row3(t(R.string.my_stickers), icon = R.drawable.ic_sticker) { nav.go(Route.MyStickers) },
-                    Row3("Telegram Business", t(R.string.business_sub), R.drawable.ic_campaign) { nav.go(Route.Business) },
-                ),
-            )
-            Spacer(Modifier.height(16.dp))
-            SegmentedGroup(
-                listOf(
-                    Row3(t(R.string.language), uz.messa.app.i18n.L.languages.first { it.first == uz.messa.app.i18n.L.lang(context) }.second ?: t(R.string.system), R.drawable.ic_translate) { lang = true },
-                    Row3(t(R.string.appearance), t(R.string.theme_color_font_bubbles), R.drawable.ic_palette) { nav.go(Route.Appearance) },
-                    Row3(t(R.string.notifications), t(R.string.private_groups_channels), R.drawable.ic_notifications) { nav.go(Route.Notifications) },
-                    Row3(t(R.string.privacy), t(R.string.last_seen_number_blocked_users), R.drawable.ic_shield) { nav.go(Route.Privacy) },
-                    Row3(t(R.string.devices), t(R.string.active_sessions), R.drawable.ic_devices) { nav.go(Route.Devices) },
-                    Row3(t(R.string.storage), t(R.string.cache_and_data), R.drawable.ic_storage) { nav.go(Route.StorageUse) },
-                    Row3(t(R.string.chat_folders), t(R.string.chat_folders_sub), R.drawable.ic_folder) { nav.go(Route.Folders) },
-                    Row3(t(R.string.proxy), t(R.string.proxy_sub), R.drawable.ic_language) { nav.go(Route.Proxy) },
-                ),
-            )
-            Spacer(Modifier.height(16.dp))
-            SegmentedGroup(listOf(Row3(t(R.string.about), "Messa ${BuildConfig.VERSION_NAME}", R.drawable.ic_info) { nav.go(Route.About) }, Row3(t(R.string.log_out), icon = R.drawable.ic_logout, danger = true) { out = true }))
-        }
-    }
-    if (lang) AlertDialog(
-        { lang = false }, icon = { Ic(R.drawable.ic_translate) }, title = { Text(t(R.string.language)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val cur = uz.messa.app.i18n.L.lang(context)
-                uz.messa.app.i18n.L.languages.forEach { (tag, name) ->
-                    Surface({
-                        lang = false
-                        if (tag != cur) { uz.messa.app.i18n.L.set(context.applicationContext, tag); (context as? android.app.Activity)?.recreate() }
-                    }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = if (tag == cur) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) {
-                        Text(name ?: t(R.string.system), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLargeEmphasized)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton({ lang = false }, ButtonDefaults.shapes()) { Text(t(R.string.close)) } },
-    )
-    if (emoji) uz.messa.app.ui.profile.EmojiStatusSheet(me?.emojiStatus) { emoji = false }
-    if (out) AlertDialog(
-        { out = false }, icon = { Ic(R.drawable.ic_logout) }, title = { Text(t(R.string.log_out_of_your_account)) }, text = { Text(t(R.string.all_secret_chats_and_downloaded_files_wi)) },
-        confirmButton = { Button({ out = false; app.td.post(TdApi.LogOut()) { if (it is TdApi.Error) android.os.Handler(android.os.Looper.getMainLooper()).post { context.toast(it.message) } } }, ButtonDefaults.shapes(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(t(R.string.log_out)) } },
-        dismissButton = { TextButton({ out = false }, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
-    )
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(title) }, subtitle = subtitle?.let { { Text(it) } }, navigationIcon = { BackButton { nav.back() } }, scrollBehavior = sb) },
+    ) { p -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(p).padding(top = 8.dp, bottom = 32.dp), content = content) }
 }
 
 private val SEEDS get() = listOf(0xFF6750A4, 0xFF0061A4, 0xFF006B5E, 0xFF386A20, 0xFF8B5000, 0xFFBA1A1A, 0xFF9C4068, 0xFF5B5F00).map { it.toInt() }
@@ -256,12 +154,13 @@ fun AppearanceScreen() {
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
             SliderRow(t(R.string.contrast), s.contrast, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(contrast = v) } }
         }
         SectionTitle(t(R.string.shape_and_font))
-        SliderRow(t(R.string.font_roundness), s.roundFont, 0f..100f, { "${it.roundToInt()}" }) { v -> set { it.copy(roundFont = v) } }
-        SliderRow(t(R.string.message_text), s.textScale, .85f..1.5f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(textScale = v) } }
-        SliderRow(t(R.string.bubble_corners), s.bubbleRadius, 6f..28f, { "${it.roundToInt()} dp" }) { v -> set { it.copy(bubbleRadius = v) } }
+        SliderRow(t(R.string.font_roundness), s.roundFont, 0f..100f, { "${it.roundToInt()}" }, 0, 3) { v -> set { it.copy(roundFont = v) } }
+        SliderRow(t(R.string.message_text), s.textScale, .85f..1.5f, { "${(it * 100).roundToInt()}%" }, 1, 3) { v -> set { it.copy(textScale = v) } }
+        SliderRow(t(R.string.bubble_corners), s.bubbleRadius, 6f..28f, { "${it.roundToInt()} dp" }, 2, 3) { v -> set { it.copy(bubbleRadius = v) } }
         SectionTitle(t(R.string.behavior))
         SegmentedGroup(
             listOf(
@@ -278,12 +177,14 @@ fun AppearanceScreen() {
 }
 
 @Composable
-private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, onDone: (Float) -> Unit) {
+private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, index: Int = 0, count: Int = 1, onDone: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
+    val o = 20.dp; val n = 4.dp
+    val shape = RoundedCornerShape(if (index == 0) o else n, if (index == 0) o else n, if (index == count - 1) o else n, if (index == count - 1) o else n)
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = if (index == count - 1) 0.dp else 2.dp), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Row { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLargeEmphasized); Text(label(v), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLargeEmphasized) }
         Slider(v, { v = it }, valueRange = range, onValueChangeFinished = { onDone(v) })
-    }
+    } }
 }
 
 @Composable
@@ -313,45 +214,39 @@ fun PrivacyScreen() {
     val context = LocalContext.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
+    // Tartib Telegram iOS'dagidek
     val items = listOf(
-        Triple(t(R.string.last_seen), R.drawable.ic_schedule, TdApi.UserPrivacySettingShowStatus() as TdApi.UserPrivacySetting), Triple(t(R.string.phone_number), R.drawable.ic_call, TdApi.UserPrivacySettingShowPhoneNumber()),
+        Triple(t(R.string.phone_number), R.drawable.ic_call, TdApi.UserPrivacySettingShowPhoneNumber() as TdApi.UserPrivacySetting), Triple(t(R.string.last_seen), R.drawable.ic_schedule, TdApi.UserPrivacySettingShowStatus()),
         Triple(t(R.string.profile_photo), R.drawable.ic_image, TdApi.UserPrivacySettingShowProfilePhoto()), Triple(t(R.string.bio), R.drawable.ic_info, TdApi.UserPrivacySettingShowBio()),
-        Triple(t(R.string.forwarded_messages), R.drawable.ic_forward, TdApi.UserPrivacySettingShowLinkInForwardedMessages()), Triple(t(R.string.adding_to_groups), R.drawable.ic_group_add, TdApi.UserPrivacySettingAllowChatInvites()),
-        Triple(t(R.string.calls), R.drawable.ic_phone_in_talk, TdApi.UserPrivacySettingAllowCalls()), Triple(t(R.string.voice_messages), R.drawable.ic_mic, TdApi.UserPrivacySettingAllowPrivateVoiceAndVideoNoteMessages()),
+        Triple(t(R.string.birthday), R.drawable.ic_calendar_month, TdApi.UserPrivacySettingShowBirthdate()),
+        Triple(t(R.string.forwarded_messages), R.drawable.ic_forward, TdApi.UserPrivacySettingShowLinkInForwardedMessages()), Triple(t(R.string.calls), R.drawable.ic_phone_in_talk, TdApi.UserPrivacySettingAllowCalls()),
+        Triple(t(R.string.voice_messages), R.drawable.ic_mic, TdApi.UserPrivacySettingAllowPrivateVoiceAndVideoNoteMessages()), Triple(t(R.string.adding_to_groups), R.drawable.ic_group_add, TdApi.UserPrivacySettingAllowChatInvites()),
     )
     var v by remember { mutableIntStateOf(0) }
     val rules by produceState<List<TdApi.UserPrivacySettingRules?>>(emptyList(), v) { value = items.map { app.td.tryOrNull(TdApi.GetUserPrivacySettingRules(it.third)) } }
     var edit by remember { mutableIntStateOf(-1) }
     fun base(r: TdApi.UserPrivacySettingRules?): Int = when { r == null -> -1; r.rules.any { it is TdApi.UserPrivacySettingRuleAllowAll } -> 0; r.rules.any { it is TdApi.UserPrivacySettingRuleAllowContacts } -> 1; else -> 2 }
     val names = listOf(t(R.string.everybody), t(R.string.my_contacts), t(R.string.nobody))
-    Page(t(R.string.privacy)) {
-        SectionTitle(t(R.string.who_can_see))
-        SegmentedGroup(items.mapIndexed { i, (t, ic, _) -> Row3(t, icon = ic, value = names.getOrNull(base(rules.getOrNull(i))) ?: "…") { edit = i } })
-        SectionTitle(t(R.string.security))
+    val blocked by produceState<Int?>(null) { value = app.td.tryOrNull(TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 1))?.totalCount }
+    val twoStep by produceState<Boolean?>(null) { value = app.td.tryOrNull(TdApi.GetPasswordState())?.hasPassword }
+    Page(t(R.string.privacy_security)) {
         SegmentedGroup(listOf(
-            Row3(t(R.string.passcode_lock), if (LocalSettings.current.passcode.isNotEmpty()) t(R.string.on) else t(R.string.off), R.drawable.ic_lock) { nav.go(Route.Passcode) },
-            Row3(t(R.string.two_step), icon = R.drawable.ic_key) { nav.go(Route.TwoStep) },
-            Row3(t(R.string.blocked_users), icon = R.drawable.ic_block) { nav.go(Route.Blocked) }, Row3(t(R.string.active_sessions), icon = R.drawable.ic_devices) { nav.go(Route.Devices) },
+            Row3(t(R.string.blocked_users), icon = R.drawable.ic_block, hue = Hue.Red, value = blocked?.toString()) { nav.go(Route.Blocked) },
+            Row3(t(R.string.two_step), icon = R.drawable.ic_key, hue = Hue.Orange, value = twoStep?.let { if (it) t(R.string.on) else t(R.string.off) }) { nav.go(Route.TwoStep) },
+            Row3(t(R.string.passcode_lock), icon = R.drawable.ic_lock_fill, hue = Hue.Green, value = if (LocalSettings.current.passcode.isNotEmpty()) t(R.string.on) else t(R.string.off)) { nav.go(Route.Passcode) },
         ))
+        SectionTitle(t(R.string.who_can_see))
+        SegmentedGroup(items.mapIndexed { i, (t, ic, _) -> Row3(t, icon = ic, hue = Hue.Grey, value = names.getOrNull(base(rules.getOrNull(i)))) { edit = i } })
     }
-    if (edit >= 0) AlertDialog(
-        { edit = -1 }, icon = { Ic(items[edit].second) }, title = { Text(items[edit].first) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                names.forEachIndexed { k, n ->
-                    val sel = base(rules.getOrNull(edit)) == k
-                    Surface({
-                        val i = edit; edit = -1
-                        // Istisno qoidalari (aniq foydalanuvchi/guruhlar) saqlab qolinadi
-                        val keep = rules.getOrNull(i)?.rules.orEmpty().filter { it !is TdApi.UserPrivacySettingRuleAllowAll && it !is TdApi.UserPrivacySettingRuleAllowContacts && it !is TdApi.UserPrivacySettingRuleRestrictAll && it !is TdApi.UserPrivacySettingRuleRestrictContacts }
-                        val b: List<TdApi.UserPrivacySettingRule> = when (k) { 0 -> listOf(TdApi.UserPrivacySettingRuleAllowAll()); 1 -> listOf(TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll()); else -> listOf(TdApi.UserPrivacySettingRuleRestrictAll()) }
-                        scope.launch { try { app.td.send(TdApi.SetUserPrivacySettingRules(items[i].third, TdApi.UserPrivacySettingRules((keep + b).toTypedArray()))) } catch (e: TdException) { context.toast(e.message.orEmpty()) }; v++ }
-                    }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) { Text(n, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLargeEmphasized) }
-                }
-            }
-        },
-        confirmButton = { TextButton({ edit = -1 }, ButtonDefaults.shapes()) { Text(t(R.string.close)) } },
-    )
+    if (edit >= 0) {
+        val i = edit
+        uz.messa.app.ui.common.ChoiceSheet(items[i].first, names, base(rules.getOrNull(i)), { edit = -1 }, t(R.string.who_can_see)) { k ->
+            // Istisno qoidalari (aniq foydalanuvchi/guruhlar) saqlab qolinadi
+            val keep = rules.getOrNull(i)?.rules.orEmpty().filter { it !is TdApi.UserPrivacySettingRuleAllowAll && it !is TdApi.UserPrivacySettingRuleAllowContacts && it !is TdApi.UserPrivacySettingRuleRestrictAll && it !is TdApi.UserPrivacySettingRuleRestrictContacts }
+            val b: List<TdApi.UserPrivacySettingRule> = when (k) { 0 -> listOf(TdApi.UserPrivacySettingRuleAllowAll()); 1 -> listOf(TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll()); else -> listOf(TdApi.UserPrivacySettingRuleRestrictAll()) }
+            scope.launch { try { app.td.send(TdApi.SetUserPrivacySettingRules(items[i].third, TdApi.UserPrivacySettingRules((keep + b).toTypedArray()))) } catch (e: TdException) { context.toast(e.message.orEmpty()) }; v++ }
+        }
+    }
 }
 
 @Composable
@@ -360,7 +255,7 @@ fun BlockedScreen() {
     val scope = rememberCoroutineScope()
     var v by remember { mutableIntStateOf(0) }
     val list by produceState<List<TdApi.MessageSender>?>(null, v) { value = app.td.tryOrNull(TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 100))?.senders?.toList().orEmpty() }
-    Page(t(R.string.blocked_users), list?.let { "${it.size} ta" }) {
+    Page(t(R.string.blocked_users), list?.let { t(R.string.x_items, it.size) }) {
         val l = list
         when {
             l == null -> Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() }
@@ -410,26 +305,32 @@ fun StorageScreen() {
     var v by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val st by produceState<TdApi.StorageStatisticsFast?>(null, v) { value = app.td.tryOrNull(TdApi.GetStorageStatisticsFast()) }
-    Page(t(R.string.storage)) {
+    val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    Page(t(R.string.data_storage)) {
         val s = st
-        if (s == null) { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() }; return@Page }
-        val total = s.filesSize + s.databaseSize
-        Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
-            CircularWavyProgressIndicator({ if (total > 0) s.filesSize.toFloat() / total else 0f }, Modifier.size(200.dp), stroke = androidx.compose.ui.graphics.drawscope.Stroke(40f, cap = androidx.compose.ui.graphics.StrokeCap.Round), trackStroke = androidx.compose.ui.graphics.drawscope.Stroke(40f, cap = androidx.compose.ui.graphics.StrokeCap.Round), wavelength = 48.dp)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(Fmt.size(total), style = MaterialTheme.typography.headlineMediumEmphasized); Text(t(R.string.total), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        SegmentedGroup(listOf(Row3(t(R.string.media_files), "${s.fileCount} ta", R.drawable.ic_image, value = Fmt.size(s.filesSize)) {}, Row3(t(R.string.database), icon = R.drawable.ic_storage, value = Fmt.size(s.databaseSize)) {}))
-        Spacer(Modifier.height(12.dp))
-        SegmentedGroup(listOf(Row3(t(R.string.auto_download), t(R.string.auto_download_sub), R.drawable.ic_download) { nav.go(Route.AutoDownload) }))
-        val h = ButtonDefaults.MediumContainerHeight
-        Button({
-            busy = true
-            scope.launch {
-                try { app.td.send(TdApi.OptimizeStorage(0, 0, 0, 0, emptyArray(), LongArray(0), LongArray(0), false, 0)); java.io.File(context.cacheDir, "up").deleteRecursively(); context.toast(t(R.string.cache_cleared)) } catch (e: TdException) { context.toast(e.message.orEmpty()) }
-                busy = false; v++
+        if (s == null) Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() }
+        else {
+            val total = s.filesSize + s.databaseSize
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                CircularWavyProgressIndicator({ if (total > 0) s.filesSize.toFloat() / total else 0f }, Modifier.size(200.dp), stroke = stroke, trackStroke = stroke, wavelength = 48.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(Fmt.size(total), style = MaterialTheme.typography.headlineMediumEmphasized); Text(t(R.string.total), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-        }, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().padding(16.dp).height(h), enabled = !busy) { if (busy) LoadingIndicator() else Text(t(R.string.clear_cache), style = ButtonDefaults.textStyleFor(h)) }
-        Text(t(R.string.media_stays_in_the_telegram_cloud_and_is), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            SegmentedGroup(listOf(Row3(t(R.string.media_files), t(R.string.x_items, s.fileCount), R.drawable.ic_image, value = Fmt.size(s.filesSize)) {}, Row3(t(R.string.database), icon = R.drawable.ic_storage, value = Fmt.size(s.databaseSize)) {}))
+            val h = ButtonDefaults.MediumContainerHeight
+            Button({
+                busy = true
+                scope.launch {
+                    try { app.td.send(TdApi.OptimizeStorage(0, 0, 0, 0, emptyArray(), LongArray(0), LongArray(0), false, 0)); java.io.File(context.cacheDir, "up").deleteRecursively(); context.toast(t(R.string.cache_cleared)) } catch (e: TdException) { context.toast(e.message.orEmpty()) }
+                    busy = false; v++
+                }
+            }, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp).height(h), enabled = !busy) { if (busy) LoadingIndicator() else Text(t(R.string.clear_cache), style = ButtonDefaults.textStyleFor(h)) }
+            uz.messa.app.ui.common.Note(t(R.string.media_stays_in_the_telegram_cloud_and_is))
+        }
+        SegmentedGroup(listOf(
+            Row3(t(R.string.auto_download), icon = R.drawable.ic_download, hue = Hue.Green) { nav.go(Route.AutoDownload) },
+            Row3(t(R.string.proxy_title), t(R.string.proxy_sub), R.drawable.ic_language, hue = Hue.Blue) { nav.go(Route.Proxy) },
+        ))
     }
 }
 
@@ -450,6 +351,7 @@ fun EditProfileScreen() {
     var birth by remember { mutableStateOf<TdApi.Birthdate?>(null) }
     var birthChanged by remember { mutableStateOf(false) }
     var birthDialog by remember { mutableStateOf(false) }
+    var out by remember { mutableStateOf(false) }
     val shownBirth = if (birthChanged) birth else full?.birthdate
     var bio by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -492,7 +394,10 @@ fun EditProfileScreen() {
                 }
             }, ButtonDefaults.shapesFor(h), Modifier.fillMaxWidth().height(h), enabled = first.isNotBlank() && !busy) { if (busy) LoadingIndicator() else Text(t(R.string.save), style = ButtonDefaults.textStyleFor(h)) }
         }
+        Spacer(Modifier.height(24.dp))
+        SegmentedGroup(listOf(Row3(t(R.string.log_out), icon = R.drawable.ic_logout, danger = true) { out = true }))
     }
+    if (out) LogOutDialog { out = false }
     if (birthDialog) uz.messa.app.ui.profile.BirthdateDialog(shownBirth, { birthDialog = false }) { birth = it; birthChanged = true; birthDialog = false }
 }
 

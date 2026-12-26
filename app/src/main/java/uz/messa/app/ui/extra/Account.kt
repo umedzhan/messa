@@ -127,11 +127,11 @@ fun StarsScreen() {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Ic(R.drawable.ic_star_fill, null, Modifier.size(56.dp), Color(0xFFFFB300))
             Text(Fmt.count(balance.toInt()), style = MaterialTheme.typography.displaySmallEmphasized)
-            Text(t(R.string.stars_balance), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t(R.string.your_balance), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Connected(listOf(t(R.string.all), t(R.string.incoming), t(R.string.outgoing)), dir) { dir = it }
         Spacer(Modifier.height(12.dp))
-        if (items.isEmpty() && !loading) Text(t(R.string.stars_no_transactions), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (items.isEmpty() && !loading) uz.messa.app.ui.common.EmptyState(R.drawable.ic_history, t(R.string.stars_no_transactions), modifier = Modifier.height(340.dp))
         SegmentedGroup(items.map { tx ->
             val n = tx.starAmount.starCount
             val who = counterpart(tx.type)
@@ -185,16 +185,18 @@ fun SavedScreen() {
             Connected(listOf(t(R.string.saved_tags), t(R.string.saved_chats)), tab) { tab = it }
             Spacer(Modifier.height(8.dp))
             if (tab == 0) {
-                Text(t(R.string.saved_tags_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tags.isEmpty()) uz.messa.app.ui.common.EmptyState(R.drawable.ic_tag, t(R.string.empty), t(R.string.saved_tags_about), Modifier.height(400.dp))
+                else uz.messa.app.ui.common.Note(t(R.string.saved_tags_about))
                 SegmentedGroup(tags.map { g ->
                     val emoji = (g.tag as? TdApi.ReactionTypeEmoji)?.emoji ?: "★"
                     Row3(g.label.ifEmpty { t(R.string.no_label) }, t(R.string.x_messages, g.count), value = emoji, onLong = { rename = g }) { tag = g }
                 })
-            } else SegmentedGroup(topics.map { tp -> Row3(topicTitle(tp), tp.lastMessage?.let { Fmt.full(it.date) }, leading = { (tp.type as? TdApi.SavedMessagesTopicTypeSavedFromChat)?.let { ChatAvatar(app.store.chats[it.chatId], 40.dp) } ?: Ic(R.drawable.ic_bookmark) }) { topic = tp } })
+            } else if (topics.isEmpty()) uz.messa.app.ui.common.EmptyState(R.drawable.ic_bookmark, t(R.string.empty), modifier = Modifier.height(400.dp))
+            else SegmentedGroup(topics.map { tp -> Row3(topicTitle(tp), tp.lastMessage?.let { Fmt.full(it.date) }, leading = { (tp.type as? TdApi.SavedMessagesTopicTypeSavedFromChat)?.let { ChatAvatar(app.store.chats[it.chatId], 40.dp) } ?: Ic(R.drawable.ic_bookmark) }) { topic = tp } })
         } else {
             val r = results
             if (r == null) Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { LoadingIndicator() }
-            else if (r.isEmpty()) Text(t(R.string.empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (r.isEmpty()) uz.messa.app.ui.common.EmptyState(R.drawable.ic_bookmark, t(R.string.empty), modifier = Modifier.height(400.dp))
             else SegmentedGroup(r.map { m -> Row3(Fmt.full(m.date), leading = { PreviewText(m.content, Modifier.fillMaxWidth(.85f), maxLines = 2) }) { if (selfChat != 0L) nav.openChat(selfChat, messageId = m.id) } })
             if (tag != null) TextButton({ rename = tag }, modifier = Modifier.padding(16.dp), shapes = ButtonDefaults.shapes()) { Text(t(R.string.rename_tag)) }
         }
@@ -264,13 +266,14 @@ fun MyStickersScreen() {
         }
     }
     Page(t(R.string.my_stickers)) {
-        Text(t(R.string.my_stickers_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button({ addTo = null; title = ""; create = true }, modifier = Modifier.fillMaxWidth().padding(16.dp), shapes = ButtonDefaults.shapes(), enabled = !busy) {
+        uz.messa.app.ui.common.Note(t(R.string.my_stickers_about))
+        Button({ addTo = null; title = ""; create = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shapes = ButtonDefaults.shapes(), enabled = !busy) {
             if (busy) LoadingIndicator(Modifier.size(24.dp)) else { Ic(R.drawable.ic_add, null, Modifier.size(20.dp)); Text("  " + t(R.string.new_sticker_set)) }
         }
         val l = sets
         if (l == null) { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { LoadingIndicator() }; return@Page }
-        if (l.isNotEmpty()) {
+        if (l.isEmpty()) uz.messa.app.ui.common.EmptyState(R.drawable.ic_sticker, t(R.string.empty), modifier = Modifier.height(400.dp))
+        else {
             SectionTitle(t(R.string.my_sets))
             SegmentedGroup(l.map { s ->
                 Row3(s.title, t(R.string.x_stickers, s.size), leading = {
@@ -322,7 +325,7 @@ fun BusinessScreen() {
         SectionTitle(t(R.string.chat_links))
         SegmentedGroup(links.map { l -> Row3(l.title.ifEmpty { l.link }, l.text.text.ifEmpty { null }, R.drawable.ic_link, value = if (l.viewCount > 0) "${l.viewCount}" else null, onLong = { run(TdApi.DeleteBusinessChatLink(l.link)) }) { context.copyText(l.link); context.toast(t(R.string.link_copied)) } }
             + Row3(t(R.string.create_link), icon = R.drawable.ic_add) { dialog = "link" })
-        Text(t(R.string.chat_links_about), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        uz.messa.app.ui.common.Note(t(R.string.chat_links_about))
     }
     val b = full?.businessInfo
     when (dialog) {

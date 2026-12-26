@@ -76,7 +76,7 @@ fun CallsScreen(pad: PaddingValues, back: Boolean = false) {
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.calls)) }, navigationIcon = { if (back) uz.messa.app.ui.common.BackButton { nav.back() } }, scrollBehavior = sb) },
+        topBar = { LargeFlexibleTopAppBar({ uz.messa.app.ui.common.BigTitle(t(R.string.calls)) }, navigationIcon = { if (back) uz.messa.app.ui.common.BackButton { nav.back() } }, scrollBehavior = sb) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 24.dp)) {

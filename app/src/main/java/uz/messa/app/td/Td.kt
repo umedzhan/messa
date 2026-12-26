@@ -167,9 +167,12 @@ class Td(private val context: Context, private val store: Store) {
     private val _authError = MutableStateFlow<String?>(null)
     val authError = _authError.asStateFlow()
 
+    /** Faqat ekran testlari uchun: TDLib ishlamayotganda soxta javob. */
+    @androidx.annotation.VisibleForTesting internal var stub: ((TdApi.Function<*>) -> TdApi.Object?)? = null
+
     fun post(fn: TdApi.Function<*>, cb: ((TdApi.Object) -> Unit)? = null) {
         val c = client
-        if (c == null) cb?.invoke(TdApi.Error(400, "TDLib ishga tushmagan"))
+        if (c == null) cb?.invoke(stub?.invoke(fn) ?: TdApi.Error(400, "TDLib ishga tushmagan"))
         else c.send(fn, { r ->
             if (r is TdApi.Error && cb == null && r.code != 404) Log.w(TAG, "${fn.javaClass.simpleName}: ${r.code} ${r.message}")
             cb?.invoke(r)

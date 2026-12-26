@@ -21,8 +21,8 @@ android {
         applicationId = "uz.messa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.5.1"
         // https://my.telegram.org/apps dan olinadi; bo'sh bo'lsa ilova birinchi ochilishda so'raydi
         // APK ichida ochiq satr bo'lib turmasligi uchun XOR niqob bilan saqlanadi (ApiKeys.kt ochadi).
         // Bu faqat oddiy "strings" qidiruvidan himoya; jiddiy teskari muhandislikka qarshi emas.
@@ -30,7 +30,7 @@ android {
         val hashBytes = local.getProperty("telegram.apiHash")?.trim().orEmpty().toByteArray()
         val hex = { b: ByteArray -> b.joinToString("") { "%02x".format(it) } }
         val idMask = keyIdMask
-        buildConfigField("int", "TG_API_ID_X", ((local.getProperty("telegram.apiId")?.trim()?.toIntOrNull() ?: 0) xor idMask).toString())
+        buildConfigField("int", "TG_API_ID_X", ((local.getProperty("telegram.apiId")?.trim()?.toIntOrNull()?.takeUnless { project.hasProperty("shots") } ?: 0) xor idMask).toString())
         buildConfigField("int", "TG_API_ID_M", idMask.toString())
         buildConfigField("String", "TG_API_HASH_X", "\"${hex(ByteArray(hashBytes.size) { (hashBytes[it].toInt() xor mask[it % mask.size].toInt()).toByte() })}\"")
         buildConfigField("String", "TG_API_HASH_M", "\"${hex(mask)}\"")
@@ -115,4 +115,18 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.material.color.utilities)
     testImplementation(libs.junit)
+}
+
+// Ekran rasmlari (telefonsiz, soxta ma'lumot bilan): ./gradlew :app:testDebugUnitTest -Pshots --tests '*Shots*'
+// Natija: app/build/shots/*.png. Oddiy yig'ish va testlarga ta'sir qilmaydi.
+if (project.hasProperty("shots")) {
+    android.testOptions.unitTests.isIncludeAndroidResources = true
+    android.sourceSets.getByName("test").kotlin.directories.add("src/shots/java")
+    android.testOptions.unitTests.all { it.maxHeapSize = "2g"; it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+    dependencies {
+        testImplementation("org.robolectric:robolectric:4.18.1")
+        testImplementation(platform(libs.compose.bom))
+        testImplementation("androidx.compose.ui:ui-test-junit4")
+        debugImplementation("androidx.compose.ui:ui-test-manifest")
+    }
 }

@@ -288,7 +288,7 @@ fun ChatMembersScreen(chatId: Long, mode: Int) {
         },
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 120.dp)) {
-            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape) }
+            item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = { Text(t(R.string.search)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors()) }
             val l = members
             if (l == null) item { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { LoadingIndicator() } }
             else if (l.isEmpty()) item { Text(t(R.string.empty), Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -54,6 +54,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -124,6 +126,54 @@ class BubbleActions(val model: ChatModel, val link: (Link) -> Unit, val openMedi
 }
 
 /** Fonsiz (pufaksiz) ko'rsatiladigan tur. */
+/** Xabarning oxirgi qatori qayerda tugashi: vaqt shu qatorga sig'sa, alohida qator ochilmaydi. O'lchash paytida yoziladi. */
+class Tail { var text = -1f; var reactions = -1 }
+val LocalTail = androidx.compose.runtime.staticCompositionLocalOf<Tail?> { null }
+
+/** Pufak tarkibi oddiy matn (yoki izoh) bilan tugaydimi - havola kartasi, kod va iqtibos bundan mustasno. */
+private fun endsWithText(msgs: List<Msg>): Boolean {
+    val c = msgs.last().m.content
+    if (c is TdApi.MessageText && c.linkPreview != null && !c.linkPreview!!.showAboveText) return false
+    val t = (if (msgs.size > 1) msgs.firstNotNullOfOrNull { x -> x.m.content.caption()?.takeIf { it.text.isNotEmpty() } } else c.caption()) ?: return false
+    return c !is TdApi.MessagePaidMedia && t.text.isNotBlank() && t.entities.none(::isBlock)
+}
+
+/** Pufak: [content] ostida o'ng burchakda [meta] (vaqt, belgilar); oxirgi qatorda joy bo'lsa - o'sha qatorda. */
+@Composable
+fun TailLayout(msgs: List<Msg>, modifier: Modifier, meta: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val tail = remember { Tail() }
+    val reactions = msgs.last().m.interactionInfo?.reactions?.reactions?.isNotEmpty() == true
+    val text = !reactions && remember(msgs) { endsWithText(msgs) }
+    androidx.compose.ui.layout.Layout({
+        Column { androidx.compose.runtime.CompositionLocalProvider(LocalTail provides tail, content = content) }
+        Box { meta() }
+    }, modifier) { ms, cs ->
+        val body = ms[0].measure(cs.copy(minHeight = 0))
+        val m = ms[1].measure(androidx.compose.ui.unit.Constraints(maxWidth = cs.maxWidth))
+        val end = when {
+            reactions && tail.reactions >= 0 -> tail.reactions
+            text && tail.text >= 0 -> kotlin.math.ceil(tail.text).toInt() + 12.dp.roundToPx()
+            else -> -1
+        }
+        val inline = end >= 0 && end + m.width <= cs.maxWidth
+        val w = maxOf(body.width, if (inline) end + m.width else m.width, cs.minWidth)
+        val h = if (inline) maxOf(body.height, m.height) else body.height + m.height
+        layout(w, h) { body.placeRelative(0, 0); m.placeRelative(w - m.width, h - m.height) }
+    }
+}
+
+/**
+ * O'z pufagi ichidagi ranglar: urg'u ranglari primaryContainer ustida o'qilmaydi (ayniqsa tungi rejimda),
+ * shuning uchun havola, vaqt, tugma va belgilar pufak matni rangidan olinadi.
+ */
+fun ownBubble(c: androidx.compose.material3.ColorScheme): androidx.compose.material3.ColorScheme {
+    val on = c.onPrimaryContainer
+    return c.copy(
+        primary = on, onPrimary = c.primaryContainer, secondary = on, tertiary = on, onTertiary = c.primaryContainer, onSurface = on, onSurfaceVariant = on.copy(alpha = .75f),
+        surfaceContainerHighest = on.copy(alpha = .1f).compositeOver(c.primaryContainer), secondaryContainer = on.copy(alpha = .16f).compositeOver(c.primaryContainer), onSecondaryContainer = on,
+    )
+}
+
 fun bare(c: TdApi.MessageContent): Boolean = c is TdApi.MessageSticker || c is TdApi.MessageAnimatedEmoji || c is TdApi.MessageVideoNote || c is TdApi.MessageDice ||
     c is TdApi.MessageText && c.linkPreview == null && isEmojiOnly(c.text.text) in 1..3
 
@@ -215,11 +265,13 @@ private fun InlineText(t: TdApi.FormattedText, onLink: (Link) -> Unit, modifier:
     var revealed by remember(t) { mutableStateOf(false) }
     val s = LocalSettings.current
     val rich = remember(t, revealed, c) {
-        richText(t, RichColors(c.primary, c.onSurface.copy(alpha = .08f), c.onSurfaceVariant.copy(alpha = .35f), c.onSurfaceVariant), revealed) { if (it == Link.Spoiler) revealed = true else onLink(it) }
+        // O'z pufagida havola rangi matn bilan bir xil - tagiga chiziladi
+        richText(t, RichColors(c.primary, c.onSurface.copy(alpha = .08f), c.onSurfaceVariant.copy(alpha = .35f), c.onSurfaceVariant, c.primary == color), revealed) { if (it == Link.Spoiler) revealed = true else onLink(it) }
     }
     val st = MaterialTheme.typography.bodyLarge
     val ids = remember(t) { t.spans().map { it.id } }
-    Text(rich, modifier, color = color, style = if (size > 0) st.copy(fontSize = size.sp, lineHeight = (size * 1.4f).sp) else st.copy(fontSize = st.fontSize * s.textScale, lineHeight = st.lineHeight * s.textScale), inlineContent = emojiContent(ids, color))
+    val tail = LocalTail.current
+    Text(rich, modifier, onTextLayout = { l -> tail?.text = l.getLineRight(l.lineCount - 1) }, color = color, style = if (size > 0) st.copy(fontSize = size.sp, lineHeight = (size * 1.4f).sp) else st.copy(fontSize = st.fontSize * s.textScale, lineHeight = st.lineHeight * s.textScale), inlineContent = emojiContent(ids, color))
 }
 
 /** Matn bo'lagi: entity'lar siljitiladi va kesiladi. */
@@ -646,7 +698,9 @@ fun ReactionsRow(m: TdApi.Message, a: BubbleActions, modifier: Modifier = Modifi
     val list = m.interactionInfo?.reactions?.reactions.orEmpty()
     if (list.isEmpty()) return
     val c = MaterialTheme.colorScheme
-    FlowRow(modifier, Arrangement.spacedBy(4.dp), Arrangement.spacedBy(4.dp)) {
+    val tail = LocalTail.current
+    val report = Modifier.layout { m, cs -> val p = m.measure(cs); tail?.reactions = p.width; layout(p.width, p.height) { p.place(0, 0) } }
+    FlowRow(report.then(modifier), Arrangement.spacedBy(4.dp), Arrangement.spacedBy(4.dp)) {
         list.forEach { r ->
             val corner by animateFloatAsState(if (r.isChosen) 10f else 18f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "reaction")
             Surface({ a.model.react(m, r.type) }, shape = RoundedCornerShape(corner.coerceAtLeast(0f).dp), color = if (r.isChosen) c.primary else c.surfaceContainerHighest, contentColor = if (r.isChosen) c.onPrimary else c.onSurface) {

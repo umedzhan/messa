@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -216,7 +215,7 @@ fun NewsScreen(pad: PaddingValues) {
     val found by model.found.collectAsState()
     val links = remember(nav) { LinkOpener(context, nav) }
     val state = rememberLazyListState()
-    val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val sb = TopAppBarDefaults.pinnedScrollBehavior()
     LaunchedEffect(tab) { if (state.firstVisibleItemIndex > 1) state.scrollToItem(1); if (feed.posts.value == null) model.more(tab) }
     LaunchedEffect(Unit) { snapshotFlow { q }.debounce(400).collect { model.search(it) } }
     LaunchedEffect(state, tab) {
@@ -226,14 +225,14 @@ fun NewsScreen(pad: PaddingValues) {
     val shown = if (q.isNotBlank()) found else posts
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { LargeFlexibleTopAppBar({ Text(t(R.string.news)) }, scrollBehavior = sb) },
+        topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.news), sb) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         PullToRefreshBox(loading && posts.isNullOrEmpty().not() && q.isBlank(), { model.refresh(tab) }, Modifier.fillMaxSize().padding(top = p.calculateTopPadding())) {
             androidx.compose.runtime.CompositionLocalProvider(uz.messa.app.ui.emoji.LocalEmojiAnimate provides !state.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
-                    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), placeholder = { Text(t(R.string.search_posts)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape)
+                    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), placeholder = { Text(t(R.string.search_posts)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors())
                 }
                 // For You / Following tepada yopishib turadi; rangi yig'ilgan sarlavha bilan bir xil
                 if (q.isBlank()) stickyHeader("tabs") {

@@ -35,6 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
+import com.materialkolor.hct.Hct
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -170,12 +174,43 @@ fun ChatAvatar(chat: TdApi.Chat?, size: Dp, modifier: Modifier = Modifier, selec
             if (self) null else chat?.photo?.small, if (self) null else chat?.photo?.minithumbnail, chat?.title.orEmpty(), chat?.id ?: 0, size, shape,
             icon = if (selected) R.drawable.ic_check else if (self) R.drawable.ic_bookmark_fill else null,
         )
-        if (online && !selected) Box(
-            Modifier.align(Alignment.BottomEnd).size(size * .28f).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.5.dp)
-                .background(MaterialTheme.colorScheme.primary, CircleShape),
-        )
+        if (online && !selected) OnlineDot(size, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+/** "Onlayn" nuqtasi; [size] - avatar o'lchami. */
+@Composable
+fun OnlineDot(size: Dp, modifier: Modifier = Modifier) =
+    Box(modifier.size(size * .28f).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.5.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+
+/** Katta sarlavhali sahifalar nomi: hamma joyda bir xil qalinlikda. */
+@Composable
+fun BigTitle(text: String) = Text(text, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+
+/** Pastki panel bo'limlari sarlavhasi: Chatlar bilan bir xil balandlik va shrift, tepada bo'sh joy qoldirmaydi. */
+@Composable
+fun TabTopBar(title: String, sb: androidx.compose.material3.TopAppBarScrollBehavior, subtitle: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) =
+    androidx.compose.material3.TopAppBar(
+        {
+            Column {
+                Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = MaterialTheme.colorScheme.primary)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        actions = actions, scrollBehavior = sb,
+    )
+
+/** Sahifa boshidagi yoki guruh ostidagi izoh: kartalar chetiga tekislanadi. */
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+/** To'ldirilgan qidiruv maydoni ranglari (hoshiyasiz). */
+@Composable
+fun searchColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+)
 
 @Composable
 fun UserAvatar(user: TdApi.User?, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) =
@@ -207,8 +242,8 @@ fun LoadingBox(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), Alig
 @Composable
 fun EmptyState(@DrawableRes icon: Int, title: String, text: String? = null, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Box(Modifier.size(128.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
-            Ic(icon, null, Modifier.size(56.dp), MaterialTheme.colorScheme.onSecondaryContainer)
+        Box(Modifier.size(128.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
+            Ic(icon, null, Modifier.size(56.dp), MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Spacer(Modifier.height(24.dp))
         Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
@@ -227,34 +262,80 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
 /** Bo'lim nomlari rangi (rangli profil fonida o'zgaradi). */
 val LocalSectionColor = androidx.compose.runtime.compositionLocalOf { Color.Unspecified }
 
+/** Qator ikonkasi fonining rangi: bo'limlarni ajratish uchun. */
+enum class Tone { Primary, Secondary, Tertiary }
+
+/** Sozlamalar ikonkalarining o'z ranglari; mavzu rangiga ozgina yaqinlashtiriladi, shuning uchun har palitrada yarashadi. */
+enum class Hue(val deg: Double) { Red(25.0), Orange(55.0), Yellow(85.0), Green(145.0), Cyan(215.0), Blue(262.0), Purple(305.0), Pink(350.0), Grey(-1.0) }
+
+@Composable
+fun hueColors(h: Hue): Pair<Color, Color> {
+    val c = MaterialTheme.colorScheme
+    val dark = c.surface.luminance() < .5f
+    return remember(h, c.primary, dark) {
+        val src = Hct.fromInt(c.primary.toArgb()).hue
+        val d = ((src - h.deg + 540) % 360) - 180
+        val hue = if (h == Hue.Grey) src else (h.deg + d.coerceIn(-12.0, 12.0) * .8 + 360) % 360
+        val chroma = if (h == Hue.Grey) 18.0 else 44.0
+        fun tone(t: Double) = Color(Hct.from(hue, chroma, t).toInt())
+        if (dark) tone(36.0) to tone(92.0) else tone(80.0) to tone(22.0)
+    }
+}
+
+/** Bitta variantni tanlash varag'i: bosilishi bilan tanlanadi va yopiladi. */
+@Composable
+fun ChoiceSheet(title: String, options: List<String>, selected: Int, close: () -> Unit, note: String? = null, pick: (Int) -> Unit) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.ModalBottomSheet(close, sheetState = state) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Text(title, Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (note == null) 14.dp else 4.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
+            if (note != null) Text(note, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            options.forEachIndexed { i, o ->
+                SegmentedListItem(
+                    selected = i == selected, onClick = { scope.launch { state.hide(); close(); pick(i) } }, shapes = ListItemDefaults.segmentedShapes(i, options.size), modifier = Modifier.fillMaxWidth(),
+                    leadingContent = { androidx.compose.material3.RadioButton(i == selected, null) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                ) { Text(o, style = MaterialTheme.typography.bodyLargeEmphasized) }
+            }
+        }
+    }
+}
+
 /** Segmentlangan guruhning bitta qatori. */
 class Row3(
     val title: String, val sub: String? = null, @DrawableRes val icon: Int? = null, val danger: Boolean = false,
-    val checked: Boolean? = null, val value: String? = null, val onLong: (() -> Unit)? = null, val leading: (@Composable () -> Unit)? = null, val onClick: () -> Unit,
+    val checked: Boolean? = null, val value: String? = null, val onLong: (() -> Unit)? = null, val leading: (@Composable () -> Unit)? = null, val hue: Hue? = null, val onClick: () -> Unit,
 )
 
 @Composable
-fun SegmentedGroup(rows: List<Row3>, modifier: Modifier = Modifier) {
+fun SegmentedGroup(rows: List<Row3>, modifier: Modifier = Modifier, tone: Tone = Tone.Primary) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        rows.forEachIndexed { i, r -> SegRow(r, i, rows.size) }
+        rows.forEachIndexed { i, r -> SegRow(r, i, rows.size, tone = tone) }
     }
 }
 
 @Composable
-fun SegRow(r: Row3, index: Int, count: Int, modifier: Modifier = Modifier) {
+fun SegRow(r: Row3, index: Int, count: Int, modifier: Modifier = Modifier, tone: Tone = Tone.Primary) {
     val c = MaterialTheme.colorScheme
     val shapes = ListItemDefaults.segmentedShapes(index, count)
     val colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHigh)
+    val (ibg, ifg) = when {
+        r.danger -> c.errorContainer to c.onErrorContainer
+        r.hue != null -> hueColors(r.hue)
+        tone == Tone.Secondary -> c.secondaryFixedDim to c.onSecondaryFixed
+        tone == Tone.Tertiary -> c.tertiaryContainer to c.onTertiaryContainer
+        else -> c.primaryContainer to c.onPrimaryContainer
+    }
     val lead: (@Composable () -> Unit)? = r.leading ?: r.icon?.let { id ->
         {
             Box(
-                Modifier.size(40.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(if (r.danger) c.errorContainer else c.secondaryContainer), Alignment.Center,
-            ) { Ic(id, null, Modifier.size(22.dp), if (r.danger) c.onErrorContainer else c.onSecondaryContainer) }
+                Modifier.size(40.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(ibg), Alignment.Center,
+            ) { Ic(id, null, Modifier.size(22.dp), ifg) }
         }
     }
     val trail: (@Composable () -> Unit)? = when {
         r.checked != null -> ({ Switch(r.checked, null) })
-        r.value != null -> ({ Text(r.value, color = c.primary, style = MaterialTheme.typography.labelLargeEmphasized) })
+        r.value != null -> ({ Text(r.value, color = if (r.hue != null) c.onSurfaceVariant else c.primary, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1) })
         else -> null
     }
     val sub: (@Composable () -> Unit)? = r.sub?.let { { Text(it) } }
