@@ -1,5 +1,11 @@
 package uz.messa.app
 
+import androidx.compose.ui.test.click
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import org.drinkless.tdlib.TdApi
 import android.graphics.Bitmap
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -231,6 +237,69 @@ class ShotsTest {
         android.graphics.Canvas(d).let { c -> c.drawColor(android.graphics.Color.GRAY); v.draw(c) }; save(d, name)
     }
     private fun got(i: Int): uz.messa.app.ui.bot.GiftInfo { val l = (MessaApp.instance.td.stub!!(TdApi.GetReceivedGifts()) as TdApi.ReceivedGifts).gifts; return uz.messa.app.ui.bot.GiftInfo.of(l[i], TdApi.MessageSenderUser(1), true) }
+    private fun tap(id: Int) { rule.onAllNodes(hasText(str(id), true)).let { n -> n[n.fetchSemanticsNodes().size - 1] }.performClick(); settle(2500) }
+    private fun tap(s: String) { rule.onAllNodes(hasText(s)).let { n -> n[n.fetchSemanticsNodes().size - 1] }.performClick(); settle(600) }
+    @Test fun ppPrivacy() = shot("pp_privacy", route = Route.Privacy, pre = { Fake.people() })
+    @Test fun ppRule() = shot("pp_rule", route = Route.PrivacyRule(uz.messa.app.ui.settings.PrivacyKind.Invites), pre = { Fake.people() })
+    @Test fun ppRulePick() = shot("pp_rule_pick", true, route = Route.PrivacyRule(uz.messa.app.ui.settings.PrivacyKind.Photo), pre = { Fake.people() }) {
+        tap(R.string.never_allow); tap("Madina Yusupova")
+    }
+    /** Istisno tanlanib saqlansa, TDLib'ga to'g'ri qoida ketadi. */
+    @Test fun ppRuleSave() = shot("pp_rule_save", route = Route.PrivacyRule(uz.messa.app.ui.settings.PrivacyKind.Photo), pre = { Fake.people(); Fake.sent.clear() }) {
+        tap(R.string.never_allow); tap("Madina Yusupova"); rule.onNode(hasText(str(R.string.save), true)).performClick(); settle(2500)
+        val r = uz.messa.app.ui.settings.PrivacyState.of((Fake.sent.last() as TdApi.SetUserPrivacySettingRules).rules)
+        org.junit.Assert.assertEquals(setOf(3L, 4L), r.deny); org.junit.Assert.assertEquals(setOf(2L, 5L, Fake.GROUP), r.allow); org.junit.Assert.assertEquals(1, r.base)
+    }
+    @Test fun ppMembers() = shot("pp_members", route = Route.ChatMembers(Fake.GROUP, 0), pre = { Fake.people() }) { desc(R.string.add); settle(2000); tap("Bobur Toshmatov"); tap("Kamola") }
+    @Test fun ppFailed() = shot("pp_failed", route = Route.ChatMembers(Fake.GROUP, 0), pre = { Fake.people(); Fake.sent.clear() }) {
+        desc(R.string.add); settle(2000); tap("Bobur Toshmatov"); tap("Kamola"); rule.onNode(hasText(str(R.string.add) + " · 2")).performClick(); settle(3000)
+        org.junit.Assert.assertArrayEquals(longArrayOf(5, 6), (Fake.sent.last() as TdApi.AddChatMembers).userIds)
+        rule.onNode(hasText(str(R.string.not_added_title))).assertExists()
+    }
+    @Test fun ppGroup() = shot("pp_group", route = Route.NewGroup(false), pre = { Fake.people() })
+    @Test fun ppCrop() {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        val b = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).apply { drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 1200f, 800f, 0xFFE0A03B.toInt(), 0xFF2B6E8F.toInt(), android.graphics.Shader.TileMode.CLAMP) }); drawCircle(600f, 400f, 180f, android.graphics.Paint().apply { color = -1 }) }
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { uz.messa.app.ui.profile.CropPane(b, {}) {} } }
+        settle(); save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), "pp_crop")
+        // Tayyor rasm: markazdagi oq doira markazda qoladi, burchak bo'sh emas
+        val f = kotlinx.coroutines.runBlocking { uz.messa.app.ui.profile.render(MessaApp.instance, b, uz.messa.app.ui.profile.Crop(1200, 800, 1.5f, turn = 1, flip = true)) }
+        val o = android.graphics.BitmapFactory.decodeFile(f.path)
+        org.junit.Assert.assertEquals(640, o.width); org.junit.Assert.assertEquals(640, o.height)
+        org.junit.Assert.assertTrue(android.graphics.Color.blue(o.getPixel(320, 320)) > 245); org.junit.Assert.assertTrue(android.graphics.Color.blue(o.getPixel(3, 3)) < 230)
+    }
+    /** Chat qatori: surib ushlab turilganda joyida qoladi, to'xtab qo'yib yuborilganda otilib ketmaydi. */
+    @Test fun swipeHold() {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        var ran = 0
+        val act = { listOf(uz.messa.app.ui.chats.SwipeAction("A", R.drawable.ic_delete, androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.White) { ran++ }, uz.messa.app.ui.chats.SwipeAction("B", R.drawable.ic_archive, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.White) { ran += 10 }) }
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { uz.messa.app.ui.chats.SwipeActions(1, true, act(), act()) { androidx.compose.material3.Text("QATOR", androidx.compose.ui.Modifier.fillMaxWidth().height(72.dp).testTag("row")) } } }
+        settle(300)
+        val row = rule.onNodeWithTag("row", useUnmergedTree = true); val box = rule.onAllNodes(isRoot())[0]
+        fun x() = row.fetchSemanticsNode().positionInRoot.x
+        fun frames(n: Int) = List(n) { rule.mainClock.advanceTimeByFrame(); x() }
+        val right = rule.activity.window.decorView.width - 20f
+        fun swipe(dx: Float) { box.performTouchInput { down(androidx.compose.ui.geometry.Offset(if (dx > 0) 20f else right, 60f)) }; repeat(6) { box.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(dx / 6, 0f), 16) }; frames(1) } }
+        for (dir in listOf(1f, -1f)) {
+            // Tez, lekin qisqa surib, to'xtab turish: qator qimirlamaydi, qo'yib yuborilganda joyiga qaytadi
+            swipe(60f * dir); val held = x()
+            org.junit.Assert.assertTrue("surilmadi: $held", held * dir > 20)
+            org.junit.Assert.assertTrue(frames(40).all { it == held })
+            box.performTouchInput { advanceEventTime(400); up() }
+            val path = frames(60)
+            org.junit.Assert.assertTrue("otilib ketdi: $path", path.all { it * dir <= held * dir + 1 }); org.junit.Assert.assertEquals(0f, path.last(), .5f)
+            // Animatsiya paytida qayta ushlansa ham joyida turadi
+            swipe(300f * dir); box.performTouchInput { up() }; frames(3); swipe(-40f * dir); val again = x()
+            org.junit.Assert.assertTrue("animatsiya talashdi", frames(30).all { it == again })
+            box.performTouchInput { advanceEventTime(400); up() }; frames(80)
+            box.performTouchInput { click(androidx.compose.ui.geometry.Offset(if (dir > 0) right - 40 else 60f, 60f)) }; frames(80)
+            org.junit.Assert.assertEquals(0f, x(), .5f)
+        }
+        org.junit.Assert.assertEquals(0, ran)
+    }
     @Test fun lookColor() = shot("look_color", route = Route.MyProfile, pre = { Fake.status(false) })
     @Test fun lookNft() = shot("look_nft", true, route = Route.MyProfile, pre = { Fake.status(true) })
     @Test fun lookExpired() = shot("look_expired", route = Route.MyProfile, pre = { Fake.status(true, true) })
@@ -256,6 +325,13 @@ class ShotsTest {
         org.junit.Assert.assertTrue("status bar ustiga chiqib ketdi: $y", y.first() >= 660)
         org.junit.Assert.assertTrue("orqaga sakradi: $y", y.zipWithNext().all { (a, b) -> b >= a - 1 })
         org.junit.Assert.assertTrue("barmoqdan ortda qoldi: $y", y.last() - y.first() > 200)
+    }
+    /** Gorizontal qatorlarning o'ng cheti tizim "orqaga" harakatidan olingan bo'lishi kerak. */
+    @Test fun edgeRows() = shot("edge_rows", route = Route.Profile(2)) {
+        fun views(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
+        val root = rule.activity.window.decorView
+        val r = views(root).flatMap { it.systemGestureExclusionRects }
+        org.junit.Assert.assertTrue("o'ng chet band emas: $r, eni ${root.width}", r.any { it.right >= root.width - 8 && it.left > root.width / 2 && it.height() > 40 })
     }
     @Test fun giftRegular() = sheetFor("gift_regular") { val g = androidx.compose.runtime.remember { got(0) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }
     @Test fun giftNft() = sheetFor("gift_nft") { val g = androidx.compose.runtime.remember { got(1) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }

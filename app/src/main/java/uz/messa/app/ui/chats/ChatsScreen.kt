@@ -1,5 +1,6 @@
 package uz.messa.app.ui.chats
 
+import uz.messa.app.ui.common.edgeSwipe
 import uz.messa.app.i18n.t
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -35,7 +36,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.pager.rememberPagerState
@@ -55,7 +55,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import uz.messa.app.ui.common.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -211,7 +211,7 @@ fun ChatsScreen(bottomPadding: PaddingValues) {
                 if (folders.isNotEmpty()) FolderTabs(folders, mainPos, pager.currentPage, unread) { l -> lists.indexOfFirst { Store.same(it, l) }.takeIf { it >= 0 }?.let { scope.launch { pager.animateScrollToPage(it) } } }
             }
             // Jildlar sahifalari: o'rtadan chapga/o'ngga surish keyingi jildga o'tkazadi
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { Store.listKey(lists[it]) }, beyondViewportPageCount = 0) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize().edgeSwipe(pager, 100.dp), key = { Store.listKey(lists[it]) }, beyondViewportPageCount = 0) { page ->
                 val l = lists[page]
                 val pm = viewModel(key = "list_" + Store.listKey(l)) { ChatListModel(false, l) }
                 val pr by pm.rows.collectAsState()

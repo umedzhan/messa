@@ -2,6 +2,7 @@
 
 package uz.messa.app.ui.media
 
+import uz.messa.app.ui.common.edgeSwipe
 import uz.messa.app.i18n.t
 import android.content.ContentValues
 import android.content.Context
@@ -117,7 +118,7 @@ private fun Pager(l: List<TdApi.Message>, start: Int) {
     var zoomed by remember { mutableStateOf(false) }
     val m = l[state.currentPage]
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(state, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { l[it].id }) { i ->
+        HorizontalPager(state, Modifier.fillMaxSize().edgeSwipe(state), userScrollEnabled = !zoomed, key = { l[it].id }) { i ->
             val c = l[i].content
             if (c is TdApi.MessagePhoto) ZoomImage(c.photo.sizes.lastOrNull()?.photo, c.photo.minithumbnail, { zoomed = it }) { ui = !ui } else VideoPage(l[i], i == state.currentPage, ui) { ui = !ui }
         }

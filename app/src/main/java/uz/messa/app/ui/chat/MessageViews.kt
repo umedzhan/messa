@@ -2,10 +2,10 @@
 
 package uz.messa.app.ui.chat
 
+import uz.messa.app.ui.common.sideScroll
 import uz.messa.app.ui.common.mediaSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.font.FontFamily
 import uz.messa.app.ui.common.IcButton
@@ -238,7 +238,7 @@ private fun CodeView(code: String, language: String, tc: Color) {
                 Text(language.ifEmpty { t(R.string.code_2) }, Modifier.weight(1f), style = MaterialTheme.typography.labelMediumEmphasized, color = c.primary)
                 IcButton(R.drawable.ic_content_copy, t(R.string.copy), Modifier.size(36.dp), tint = tc.copy(alpha = .7f)) { context.copyText(code); context.toast(t(R.string.copied)) }
             }
-            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, softWrap = false)
+            Text(code, Modifier.sideScroll().padding(start = 12.dp, end = 12.dp, bottom = 10.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, softWrap = false)
         }
     }
 }

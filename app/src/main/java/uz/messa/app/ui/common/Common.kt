@@ -1,5 +1,7 @@
 package uz.messa.app.ui.common
 
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.layout.layout
 import uz.messa.app.i18n.t
 import android.graphics.BitmapFactory
@@ -319,6 +321,36 @@ fun ModalBottomSheet(
         sheetGesturesEnabled = sheetGesturesEnabled, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets, content = content,
     )
 }
+
+/**
+ * O'ng chetdan chapga surish tizimda "orqaga" degani: gorizontal qator yoki sahifani surganda ekran yopilib ketardi.
+ * Shu elementning o'ng cheti tizimdan olinadi. Android bir chetda jami 200dp gacha ruxsat beradi, [band] shundan ulush.
+ */
+@Composable
+fun Modifier.edgeSwipe(state: androidx.compose.foundation.gestures.ScrollableState, band: androidx.compose.ui.unit.Dp = 200.dp): Modifier {
+    val can by remember(state) { androidx.compose.runtime.derivedStateOf { state.canScrollForward || state.canScrollBackward } }
+    if (!can) return this
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val edge = with(density) { 40.dp.toPx() }; val b = with(density) { band.toPx() }
+    return systemGestureExclusion { c ->
+        val w = c.size.width.toFloat(); val h = c.size.height.toFloat()
+        val top = if (h <= b) 0f else (h * .62f - b / 2).coerceIn(0f, h - b)
+        androidx.compose.ui.geometry.Rect((w - edge).coerceAtLeast(0f), top, w, minOf(h, top + b))
+    }
+}
+
+/** Gorizontal aylanadigan qator, o'ng chetidan ham suriladi ([edgeSwipe]). */
+@Composable
+fun Modifier.sideScroll(state: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState()): Modifier = edgeSwipe(state).horizontalScroll(state)
+
+/** Material LazyRow, o'ng chetidan ham suriladi ([edgeSwipe]). */
+@Composable
+fun LazyRow(
+    modifier: Modifier = Modifier, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start, verticalAlignment: Alignment.Vertical = Alignment.Top,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) = androidx.compose.foundation.lazy.LazyRow(modifier.edgeSwipe(state), state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, content = content)
 
 /** Bitta variantni tanlash varag'i: bosilishi bilan tanlanadi va yopiladi. */
 @Composable

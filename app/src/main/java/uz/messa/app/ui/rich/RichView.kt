@@ -1,5 +1,7 @@
 package uz.messa.app.ui.rich
 
+import uz.messa.app.ui.common.sideScroll
+import uz.messa.app.ui.common.edgeSwipe
 import uz.messa.app.ui.common.mediaSize
 import uz.messa.app.i18n.t
 import androidx.compose.animation.AnimatedVisibility
@@ -8,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -212,7 +213,7 @@ fun Block(b: TdApi.PageBlock, a: RichActions, color: Color, depth: Int) {
         }
         is TdApi.PageBlockSlideshow -> {
             val st = rememberCarouselState { b.blocks.size }
-            HorizontalMultiBrowseCarousel(st, 220.dp, Modifier.fillMaxWidth().height(220.dp), itemSpacing = 6.dp, contentPadding = PaddingValues(horizontal = 4.dp)) { i -> MediaTile(b.blocks[i], a, Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge)) }
+            HorizontalMultiBrowseCarousel(st, 220.dp, Modifier.edgeSwipe(st).fillMaxWidth().height(220.dp), itemSpacing = 6.dp, contentPadding = PaddingValues(horizontal = 4.dp)) { i -> MediaTile(b.blocks[i], a, Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge)) }
             Caption(b.caption, a)
         }
         is TdApi.PageBlockTable -> Table(b, a, color, pad)
@@ -294,7 +295,7 @@ private fun CodeBlock(b: TdApi.PageBlockPreformatted, modifier: Modifier) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.inverseSurface, contentColor = c.inverseOnSurface) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text(b.language.ifEmpty { t(R.string.code_2) }, Modifier.weight(1f), style = MaterialTheme.typography.labelMediumEmphasized, color = c.inversePrimary); IcButton(R.drawable.ic_content_copy, t(R.string.copy), Modifier.size(40.dp), tint = c.inverseOnSurface) { context.copyText(code) } }
-            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 12.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, softWrap = false)
+            Text(code, Modifier.sideScroll().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, softWrap = false)
         }
     }
 }
@@ -370,7 +371,7 @@ private fun Table(b: TdApi.PageBlockTable, a: RichActions, color: Color, modifie
     if (cells.isEmpty()) return
     Column(modifier) {
         RichTextView(b.caption, a, t.titleSmallEmphasized, Modifier.padding(bottom = 6.dp), color)
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).then(if (b.isBordered) Modifier.border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)) else Modifier).horizontalScroll(rememberScrollState())) {
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).then(if (b.isBordered) Modifier.border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)) else Modifier).sideScroll()) {
             Layout(content = {
                 cells.forEachIndexed { i, x ->
                     val bg = if (x.isHeader) c.secondaryContainer else if (b.isStriped && pos[i].first % 2 == 1) c.surfaceContainerHighest.copy(alpha = .6f) else Color.Transparent

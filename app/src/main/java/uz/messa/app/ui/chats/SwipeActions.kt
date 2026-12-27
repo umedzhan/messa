@@ -1,10 +1,14 @@
 package uz.messa.app.ui.chats
 
+import kotlin.math.sign
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -45,15 +49,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import uz.messa.app.ui.common.Ic
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class SwipeAction(val label: String, val icon: Int, val color: Color, val onColor: Color, val run: () -> Unit)
-
-private enum class Swipe { Start, Settled, End, FullStart, FullEnd }
 
 /**
  * Qatorni surganda ochiladigan tugmalar. Biroz surilsa tugmalar ochiq qoladi, oxirigacha surilsa
@@ -64,21 +65,27 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val state = remember(key) { AnchoredDraggableState(Swipe.Settled) }
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    var off by remember(key) { mutableFloatStateOf(0f) }
+    var job by remember(key) { mutableStateOf<Job?>(null) }
+    // Barmoq tegishi bilan animatsiya to'xtaydi: aks holda ular qatorni ikki tomonga tortadi
+    fun go(to: Float, velocity: Float = 0f, then: () -> Unit = {}) { job?.cancel(); job = scope.launch { animate(off, to, velocity, spec) { v, _ -> off = v }; then() } }
+    fun close() = go(0f)
     // Gesture qimirlamaydigan tashqi qutida: siljiyotgan qatorning o'zida o'qilsa, koordinatalar
     // barmoq bilan birga ko'chib, harakat qiymati (hatto ishorasi) buziladi
     val edge = with(density) { 64.dp.toPx() }
-    val slotPx = with(density) { 80.dp.toPx() }
+    val slot = with(density) { 80.dp.toPx() }
     val startNow by rememberUpdatedState(start)
     val endNow by rememberUpdatedState(end)
+    // Uzoq bosib tanlash rejimi yoqilsa, surilgan qator yarim yo'lda qolib ketmasin
+    LaunchedEffect(enabled) { if (!enabled && off != 0f) close() }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().pointerInput(enabled) {
+        Modifier.fillMaxWidth().pointerInput(enabled, key) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat()
-                val open = state.offset.let { !it.isNaN() && it != 0f }
+                val open = off != 0f
                 val fromEdge = down.position.x < edge || down.position.x > w - edge
                 if (!fromEdge && !open) return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
@@ -91,63 +98,47 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
                     // Sahifalovchidan oldinroq ushlash uchun yarim chegara
                     if (abs(total.x) > slop / 2 && abs(total.x) > abs(total.y)) { ch.consume(); break }
                 }
+                job?.cancel()
                 val tracker = VelocityTracker()
                 // Ochiq qator shu harakatda faqat yopiladi: nol chizig'idan narigi tomonga o'tmaydi
-                val side = if (open) kotlin.math.sign(state.offset) else 0f
-                fun drag(d: Float) {
-                    val next = state.offset + d
-                    state.dispatchRawDelta(if (side != 0f && kotlin.math.sign(next) != side) -state.offset else d)
+                val side = sign(off)
+                val min = if (endNow.isEmpty() || side > 0f) 0f else -w
+                val max = if (startNow.isEmpty() || side < 0f) 0f else w
+                fun drag(d: Float) { off = (off + d).coerceIn(min, max) }
+                // Ushlash chegarasi hisobga olinmaydi: qator barmoq ostidan sakramay qo'zg'aladi
+                var last = down.uptimeMillis
+                horizontalDrag(down.id) { ch -> val d = ch.positionChange().x; ch.consume(); if (d != 0f) last = ch.uptimeMillis; tracker.addPosition(ch.uptimeMillis, ch.position); drag(d) }
+                // To'xtab turib qo'yib yuborilsa, avvalgi tezlik hisobga olinmaydi
+                val v = if (currentEvent.changes.firstOrNull()?.let { it.uptimeMillis - last > STILL_MS } == true) 0f else tracker.calculateVelocity().x
+                val o = off
+                when {
+                    startNow.isNotEmpty() && o > w * FULL -> go(w, v) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); startNow.firstOrNull()?.run?.invoke(); close() }
+                    endNow.isNotEmpty() && o < -w * FULL -> go(-w, v) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); endNow.lastOrNull()?.run?.invoke(); close() }
+                    startNow.isNotEmpty() && o > 0 && v > -800f && (o > slot * .5f || v > 800f) -> go(slot * startNow.size, v)
+                    endNow.isNotEmpty() && o < 0 && v < 800f && (o < -slot * .5f || v < -800f) -> go(-slot * endNow.size, v)
+                    else -> go(0f, v)
                 }
-                drag(total.x)
-                horizontalDrag(down.id) { ch -> val d = ch.positionChange().x; ch.consume(); tracker.addPosition(ch.uptimeMillis, ch.position); drag(d) }
-                val v = tracker.calculateVelocity().x
-                val o = state.offset
-                val target = when {
-                    startNow.isNotEmpty() && o > w * .55f -> Swipe.FullStart
-                    endNow.isNotEmpty() && o < -w * .55f -> Swipe.FullEnd
-                    startNow.isNotEmpty() && (o > slotPx * .5f || v > 800f && o > 0) -> Swipe.Start
-                    endNow.isNotEmpty() && (o < -slotPx * .5f || v < -800f && o < 0) -> Swipe.End
-                    else -> Swipe.Settled
-                }
-                scope.launch { state.animateTo(target, spec) }
             }
         },
     ) {
         val w = constraints.maxWidth.toFloat()
-        val slot = with(density) { 80.dp.toPx() }
-        LaunchedEffect(w, start.size, end.size) {
-            state.updateAnchors(DraggableAnchors {
-                Swipe.Settled at 0f
-                if (start.isNotEmpty()) { Swipe.Start at slot * start.size; Swipe.FullStart at w }
-                if (end.isNotEmpty()) { Swipe.End at -slot * end.size; Swipe.FullEnd at -w }
-            })
-        }
-        // Oxirigacha surilganda asosiy amal
-        LaunchedEffect(state) {
-            snapshotFlow { state.settledValue }.distinctUntilChanged().collect { v ->
-                val a = when (v) { Swipe.FullStart -> start.firstOrNull(); Swipe.FullEnd -> end.lastOrNull(); else -> null } ?: return@collect
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                a.run()
-                state.animateTo(Swipe.Settled, spec)
-            }
-        }
-        val off = if (state.offset.isNaN()) 0f else state.offset
-        val crossed = abs(off) > w * .55f
+        // Kirish va chiqish chegaralari har xil: barmoq chegarada titrasa, tugma u yoqdan bu yoqqa sakramaydi
+        var crossed by remember(key) { mutableStateOf(false) }
+        LaunchedEffect(key, w) { snapshotFlow { abs(off) }.collect { crossed = if (crossed) it > w * (FULL - .07f) else it > w * FULL } }
         LaunchedEffect(crossed) { if (crossed) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-        fun close() = scope.launch { state.animateTo(Swipe.Settled, spec) }
+        val grow by animateFloatAsState(if (crossed) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "grow")
 
         if (off != 0f) Row(Modifier.matchParentSize(), if (off > 0) Arrangement.Start else Arrangement.End, Alignment.CenterVertically) {
             val list = if (off > 0) start else end
             val full = if (off > 0) list.firstOrNull() else list.lastOrNull()
+            val each = minOf(abs(off) / list.size.coerceAtLeast(1), slot)
             list.forEach { a ->
-                // Chegaradan o'tganda asosiy tugma butun ochilgan joyni egallaydi
-                val grow = crossed && a === full
-                val fraction by animateFloatAsState(if (crossed && a !== full) 0f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "act")
-                val width = if (grow) with(density) { abs(off).toDp() } else with(density) { (minOf(abs(off) / list.size, slot) * fraction).toDp() }
+                // Chegaradan o'tganda asosiy tugma ochilgan joyni ravon egallaydi, qolganlari shuncha torayadi
+                val width = with(density) { (if (a === full) each + (abs(off) - each) * grow else each * (1f - grow)).toDp() }
                 Box(Modifier.fillMaxHeight().width(width).padding(horizontal = 3.dp).clip(MaterialTheme.shapes.large).background(a.color).clickable(enabled = !crossed) { close(); a.run() }, Alignment.Center) {
                     val k = (abs(off) / (slot * list.size)).coerceIn(0f, 1f)
                     Column(Modifier.graphicsLayer { scaleX = k; scaleY = k; alpha = k }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(36.dp).clip(if (grow) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Circle.toShape()).background(a.onColor.copy(alpha = .16f)), Alignment.Center) { Ic(a.icon, null, Modifier.size(22.dp), a.onColor) }
+                        Box(Modifier.size(36.dp).clip(if (crossed && a === full) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Circle.toShape()).background(a.onColor.copy(alpha = .16f)), Alignment.Center) { Ic(a.icon, null, Modifier.size(22.dp), a.onColor) }
                         Text(a.label, Modifier.padding(top = 2.dp), color = a.onColor, style = MaterialTheme.typography.labelSmallEmphasized, maxLines = 1)
                     }
                 }
@@ -161,3 +152,7 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
         }
     }
 }
+
+/** Shu ulushdan ko'p surilsa asosiy amal bajariladi. */
+private const val FULL = .55f
+private const val STILL_MS = 80L

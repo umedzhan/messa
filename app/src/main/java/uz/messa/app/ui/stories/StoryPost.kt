@@ -1,6 +1,6 @@
 package uz.messa.app.ui.stories
 
-import androidx.compose.foundation.horizontalScroll
+import uz.messa.app.ui.common.sideScroll
 import uz.messa.app.i18n.t
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -9,7 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
+import uz.messa.app.ui.common.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -296,7 +296,7 @@ fun Connected(items: List<String>, selected: Int, onSelect: (Int) -> Unit) = Row
 @Composable
 fun ScrollTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val scroll = androidx.compose.foundation.rememberScrollState()
-    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    Row(Modifier.fillMaxWidth().sideScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         items.forEachIndexed { i, t ->
             ToggleButton(
                 i == selected, { onSelect(i) }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),

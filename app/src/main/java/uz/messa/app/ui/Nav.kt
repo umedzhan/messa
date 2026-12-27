@@ -40,6 +40,7 @@ sealed interface Route {
     data object Appearance : Route
     data object Notifications : Route
     data object Privacy : Route
+    data class PrivacyRule(val kind: uz.messa.app.ui.settings.PrivacyKind) : Route
     data object Blocked : Route
     data object Devices : Route
     data object StorageUse : Route

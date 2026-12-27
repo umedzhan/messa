@@ -1,5 +1,12 @@
 package uz.messa.app.ui.contacts
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.toShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import uz.messa.app.i18n.t
 import android.Manifest
 import android.content.Context
@@ -180,19 +187,26 @@ fun NewGroupScreen(channel: Boolean) {
     var picked by remember { mutableStateOf(setOf<Long>()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val list = contacts()
+    var pick by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<java.io.File?>(null) }
+    val face = remember(photo) { photo?.let { android.graphics.BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
+    val setPhoto = uz.messa.app.ui.profile.rememberPhotoSetter(photo?.let { { photo = null } }) { photo = it }
+    var failed by remember { mutableStateOf<Pair<Long, List<TdApi.FailedToAddMember>>?>(null) }
+    storeRevision()
+    fun enter(id: Long) { if (forum && !channel) { nav.home(); nav.go(Route.Topics(id)) } else nav.openChat(id) }
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     fun create() {
         busy = true
         scope.launch {
             try {
-                val id = if (!channel && !forum) app.td.send(TdApi.CreateNewBasicGroupChat(picked.toLongArray(), name.trim(), 0)).chatId
+                val (id, missed) = if (!channel && !forum) app.td.send(TdApi.CreateNewBasicGroupChat(picked.toLongArray(), name.trim(), 0)).let { it.chatId to it.failedToAddMembers.failedToAddMembers.toList() }
                 else {
                     val c = app.td.send(TdApi.CreateNewSupergroupChat(name.trim(), forum && !channel, channel, about.trim(), null, 0, false))
-                    if (picked.isNotEmpty()) app.td.tryOrNull(TdApi.AddChatMembers(c.id, picked.toLongArray()))
-                    c.id
+                    // Guruh allaqachon yaratildi: a'zo qo'shishdagi xato uni ochishga xalaqit bermaydi
+                    c.id to if (picked.isEmpty()) emptyList() else try { app.td.send(TdApi.AddChatMembers(c.id, picked.toLongArray())).failedToAddMembers.toList() } catch (e: TdException) { context.toast(e.message.orEmpty()); emptyList() }
                 }
-                if (forum && !channel) { nav.home(); nav.go(Route.Topics(id)) } else nav.openChat(id)
+                photo?.let { f -> app.td.tryOrNull(TdApi.SetChatPhoto(id, TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)))) }
+                if (missed.isEmpty() || app.store.chats[id] == null) enter(id) else failed = id to missed
             } catch (e: TdException) { context.toast(e.message.orEmpty()) } finally { busy = false }
         }
     }
@@ -203,16 +217,27 @@ fun NewGroupScreen(channel: Boolean) {
     ) { p ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding(), bottom = 120.dp)) {
             item {
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp), Alignment.Center) {
+                    Box(Modifier.size(112.dp).clip(uz.messa.app.ui.common.Flower.toShape()).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = setPhoto), Alignment.Center) {
+                        val f = face
+                        if (f != null) androidx.compose.foundation.Image(f, t(R.string.change_photo), Modifier.fillMaxSize()) else Ic(R.drawable.ic_add_photo_alternate, t(R.string.set_photo), Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
                 Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(name, { name = it.take(128) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.name)) }, singleLine = true, shape = MaterialTheme.shapes.large)
                     if (channel || forum) OutlinedTextField(about, { about = it.take(255) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.description_optional)) }, shape = MaterialTheme.shapes.large)
                 }
                 if (!channel) SegmentedGroup(listOf(Row3(t(R.string.forum_with_topics), t(R.string.conversations_are_split_into_separate_to), R.drawable.ic_forum, checked = forum) { forum = !forum }), Modifier.padding(bottom = 16.dp))
             }
-            val l = list.orEmpty().filter { it.type is TdApi.UserTypeRegular }
-            itemsIndexed(l, { _, u -> u.id }) { i, u -> UserRow(u, i, l.size, u.id in picked) { picked = if (u.id in picked) picked - u.id else picked + u.id } }
+            val l = picked.toList()
+            item("members") {
+                SegmentedGroup(listOf(Row3(if (channel) t(R.string.add_subscribers) else t(R.string.add_members), if (l.isEmpty()) t(R.string.add_members_text) else t(R.string.x_members_selected, l.size), R.drawable.ic_person_add) { pick = true }), Modifier.padding(bottom = 8.dp))
+            }
+            itemsIndexed(l, { _, id -> id }) { i, id -> app.store.users[id]?.let { u -> UserRow(u, i, l.size, true) { picked = picked - id } } }
         }
     }
+    if (pick) uz.messa.app.ui.common.PeoplePicker(if (channel) t(R.string.add_subscribers) else t(R.string.add_members), t(R.string.done), { pick = false }, picked, bots = true, allowEmpty = true) { picked = it.toSet() }
+    failed?.let { (id, l) -> app.store.chats[id]?.let { chat -> uz.messa.app.ui.common.NotAddedSheet(chat, l) { failed = null; enter(id) } } }
 }
 
 /** Uzatish va ulashish uchun chat tanlash. */

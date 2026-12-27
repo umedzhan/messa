@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
+import uz.messa.app.ui.common.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -129,9 +129,7 @@ fun MyProfileScreen() {
     val posted by produceState<List<TdApi.Story>?>(null, me.id, storyRev) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
     val archived by produceState<List<TdApi.Story>?>(null, me.id, storyRev, cur == MyTab.ARCHIVE) { if (cur == MyTab.ARCHIVE) value = app.td.tryOrNull(TdApi.GetChatArchivedStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
     val status = me.emojiStatus.active()
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
-        if (u != null) scope.launch { copyToCache(context, u)?.let { f -> try { app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } }
-    }
+    val pickPhoto = uz.messa.app.ui.profile.rememberPhotoSetter(me.profilePhoto?.let { x -> { scope.launch { try { app.td.send(TdApi.DeleteProfilePhoto(x.id)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } } }) { f -> app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) }
     val addStory = uz.messa.app.ui.stories.rememberStoryPicker()
     val sb = TopAppBarDefaults.pinnedScrollBehavior()
     val list = rememberLazyListState()
@@ -172,7 +170,7 @@ fun MyProfileScreen() {
                         UserAvatar(
                             me, 144.dp, shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie12Sided, pressed),
                             modifier = Modifier.clickable(press, null) {
-                                if (me.profilePhoto == null) pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                if (me.profilePhoto == null) pickPhoto()
                                 else scope.launch { app.td.tryOrNull(TdApi.CreatePrivateChat(me.id, false))?.let { nav.go(Route.ProfilePhotos(it.id)) } }
                             },
                         )
@@ -189,7 +187,7 @@ fun MyProfileScreen() {
                     ProfileActions(
                         onLook, Modifier.padding(horizontal = 16.dp),
                         Triple(t(R.string.status_short), R.drawable.ic_mood) { sheet = true }, Triple(t(R.string.color), R.drawable.ic_palette) { nav.go(Route.ProfileColor) },
-                        Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pickPhoto() },
                         Triple(t(R.string.story_2), R.drawable.ic_amp_stories, addStory),
                     )
                 }

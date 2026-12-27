@@ -1,5 +1,6 @@
 package uz.messa.app.ui.rich
 
+import uz.messa.app.ui.common.sideScroll
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +11,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -278,7 +278,7 @@ private fun Preview(text: String, photos: Map<String, RichPhoto>) {
 }
 
 @Composable
-private fun Templates(set: (String) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+private fun Templates(set: (String) -> Unit) = Row(Modifier.fillMaxWidth().sideScroll().padding(bottom = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
     val c = MaterialTheme.colorScheme
     listOf(Triple(R.drawable.ic_campaign, R.string.rich_tpl_news, R.string.rich_tpl_news_text), Triple(R.drawable.ic_checklist, R.string.rich_tpl_tasks, R.string.rich_tpl_tasks_text), Triple(R.drawable.ic_table_chart, R.string.rich_tpl_table, R.string.rich_tpl_table_text)).forEach { (icon, name, body) ->
         val s = t(body)
@@ -296,7 +296,7 @@ private fun Tools(text: TextFieldState, blocks: () -> Unit, link: () -> Unit) {
     Surface(shape = CircleShape, color = c.primaryContainer, contentColor = c.onPrimaryContainer, shadowElevation = 6.dp) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(c.primary).clickable(onClick = blocks), Alignment.Center) { Ic(R.drawable.ic_add, t(R.string.rich_add_block), tint = c.onPrimary) }
-            Row(Modifier.weight(1f, false).horizontalScroll(rememberScrollState()).padding(start = 4.dp), Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.weight(1f, false).sideScroll().padding(start = 4.dp), Arrangement.spacedBy(2.dp)) {
                 @Composable fun b(icon: Int, name: Int, on: Boolean, f: () -> Unit) = Box(Modifier.size(44.dp).clip(if (on) RoundedCornerShape(14.dp) else CircleShape).background(if (on) c.primary.copy(alpha = .2f) else Color.Transparent).clickable(onClick = f), Alignment.Center) { Ic(icon, t(name)) }
                 b(R.drawable.ic_title, R.string.rich_heading, active.any { it == Kind.H1 || it == Kind.H2 || it == Kind.H3 }) { text.heading() }
                 b(R.drawable.ic_format_bold, R.string.rich_bold, Kind.Bold in active) { text.toggle("**") }

@@ -1,5 +1,6 @@
 package uz.messa.app.ui.media
 
+import uz.messa.app.ui.common.edgeSwipe
 import uz.messa.app.i18n.t
 import android.content.ContentValues
 import android.content.Context
@@ -126,7 +127,7 @@ fun ProfilePhotosScreen(chatId: Long) {
                     val state = rememberPagerState { l.size }
                     var ui by remember { mutableStateOf(true) }
                     var zoomed by remember { mutableStateOf(false) }
-                    HorizontalPager(state, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { l[it].first.id }) { i ->
+                    HorizontalPager(state, Modifier.fillMaxSize().edgeSwipe(state), userScrollEnabled = !zoomed, key = { l[it].first.id }) { i ->
                         val p = l[i].first
                         val anim = p.animation
                         if (anim != null && i == state.currentPage) {

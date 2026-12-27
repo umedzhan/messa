@@ -2,6 +2,8 @@
 
 package uz.messa.app.ui.stories
 
+import uz.messa.app.ui.common.sideScroll
+import uz.messa.app.ui.common.edgeSwipe
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import uz.messa.app.i18n.t
@@ -11,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +132,7 @@ fun StoryViewer(startChat: Long, only: List<Int>, start: Int) {
     fun step(d: Int) { val t = pager.currentPage + d; if (t in chats.indices) scope.launch { pager.animateScrollToPage(t, animationSpec = spec) } else if (d > 0) nav.back() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { chats[it] }) { i -> AuthorPage(chats[i], only, start, i == pager.settledPage, pager, i) { step(it) } }
+            HorizontalPager(pager, Modifier.fillMaxSize().edgeSwipe(pager), key = { chats[it] }) { i -> AuthorPage(chats[i], only, start, i == pager.settledPage, pager, i) { step(it) } }
         }
     }
 }
@@ -339,7 +340,7 @@ private fun ReplyBar(s: TdApi.Story, focus: androidx.compose.ui.focus.FocusReque
         }
     }
     Column(Modifier.fillMaxWidth().padding(8.dp)) {
-        if (focused && reactions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+        if (focused && reactions.isNotEmpty()) Row(Modifier.fillMaxWidth().sideScroll().padding(bottom = 6.dp)) {
             reactions.forEach { r -> Box(Modifier.size(48.dp).clip(MaterialShapes.Cookie9Sided.toShape()).clickable { fm.clearFocus(); react(r) }, Alignment.Center) { ReactionGlyph(r, 28) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

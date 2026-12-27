@@ -1,7 +1,7 @@
 package uz.messa.app.ui.rich
 
+import uz.messa.app.ui.common.sideScroll
 import android.graphics.drawable.Drawable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -42,5 +42,5 @@ fun LatexBlock(src: String, color: Color, fontSize: TextUnit, style: TextStyle, 
     val px = with(LocalDensity.current) { (fontSize.value * 1.25f).let { TextUnit(it, fontSize.type) }.toPx() }
     val d = remember(src, px, color) { latexDrawable(src, px, color, true) }
     if (d == null) Text(prettyMath(src), modifier, color, style = style, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)
-    else Box(modifier.horizontalScroll(rememberScrollState())) { DrawableBox(d) }
+    else Box(modifier.sideScroll()) { DrawableBox(d) }
 }

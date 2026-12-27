@@ -1,12 +1,12 @@
 package uz.messa.app.ui.settings
 
+import uz.messa.app.ui.common.sideScroll
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +60,7 @@ fun AppIconPicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.messa
     val s = uz.messa.app.ui.theme.LocalSettings.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().sideScroll().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp)) {
         AppIcons.all.forEach { ic ->
             val sel = s.appIcon == ic.id
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

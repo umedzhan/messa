@@ -1,5 +1,6 @@
 package uz.messa.app.ui.media
 
+import uz.messa.app.ui.common.edgeSwipe
 import uz.messa.app.ui.theme.seedScheme
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -236,7 +237,7 @@ private fun Covers(s: AudioState, queue: List<Track>, a: AudioPlayer, modifier: 
         snapshotFlow { Triple(pager.isScrollInProgress, pager.settledPage, swiped) }.collect { (moving, page, by) -> if (!moving && by) { swiped = false; if (page != index) a.playAt(page) } }
     }
     val zoom by animateFloatAsState(if (s.playing || s.buffering) 1f else .86f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "cover")
-    HorizontalPager(pager, modifier, key = { list.getOrNull(it)?.key ?: it }) { i ->
+    HorizontalPager(pager, modifier.edgeSwipe(pager), key = { list.getOrNull(it)?.key ?: it }) { i ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), Alignment.Center) {
             val side = minOf(maxWidth, maxHeight, 420.dp)
             Cover(list.getOrNull(i), side, androidx.compose.foundation.shape.RoundedCornerShape(36.dp), s.playing, Modifier.graphicsLayer { scaleX = zoom; scaleY = zoom })

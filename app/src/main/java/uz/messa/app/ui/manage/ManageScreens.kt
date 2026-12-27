@@ -140,12 +140,10 @@ fun ManageChatScreen(chatId: Long) {
     var username by remember(sg?.usernames) { mutableStateOf(sg?.usernames?.editableUsername.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
-        if (u != null) scope.launch { copyToCache(context, u)?.let { f -> run(TdApi.SetChatPhoto(chatId, TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path))), t(R.string.photo_updated)) {} } }
-    }
+    val pick = uz.messa.app.ui.profile.rememberPhotoSetter(chat.photo?.let { { run(TdApi.SetChatPhoto(chatId, null), null) {} } }) { f -> app.td.send(TdApi.SetChatPhoto(chatId, TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)))); context.toast(t(R.string.photo_updated)) }
     Page(if (channel) t(R.string.edit_channel) else t(R.string.edit_group)) {
         Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-            Box(Modifier.clickable(r.changeInfo) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+            Box(Modifier.clickable(r.changeInfo) { pick() }) {
                 ChatAvatar(chat, 120.dp)
                 if (r.changeInfo) Box(Modifier.align(Alignment.BottomEnd).size(42.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary), Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
             }
@@ -276,6 +274,7 @@ fun ChatMembersScreen(chatId: Long, mode: Int) {
     var version by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<TdApi.ChatMember?>(null) }
     var add by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<List<TdApi.FailedToAddMember>>(emptyList()) }
     val members by produceState<List<TdApi.ChatMember>?>(null, q, version) {
         delay(if (q.isEmpty()) 0 else 300)
         val filter = when (mode) { 1 -> TdApi.ChatMembersFilterAdministrators(); 2 -> TdApi.ChatMembersFilterBanned(); else -> null }
@@ -305,12 +304,24 @@ fun ChatMembersScreen(chatId: Long, mode: Int) {
         }
     }
     open?.let { m -> MemberSheet(chatId, m, r, { open = null }) { version++ } }
-    if (add) ChatPickerDialog(if (mode == 1) t(R.string.add_admin) else t(R.string.add_members), if (mode == 1) 1 else 20, { c -> c.type is TdApi.ChatTypePrivate && app.store.user(c)?.type.let { it is TdApi.UserTypeRegular || it is TdApi.UserTypeBot } && !app.store.isSelf(c) }, { add = false }) { picked ->
-        add = false
-        val ids = picked.map { Store.userId(it) }
-        if (mode == 1) ids.firstOrNull()?.let { id -> open = TdApi.ChatMember(TdApi.MessageSenderUser(id), "", 0, 0, TdApi.ChatMemberStatusMember(0)) }
-        else run(TdApi.AddChatMembers(chatId, ids.toLongArray()), t(R.string.added)) { version++ }
+    if (add) {
+        val present by produceState<Set<Long>>(emptySet()) { value = app.td.tryOrNull(TdApi.SearchChatMembers(chatId, "", 200, null))?.members?.map { Store.senderId(it.memberId) }?.toSet().orEmpty() }
+        if (mode == 1) uz.messa.app.ui.common.PeoplePicker(t(R.string.add_admin), t(R.string.add), { add = false }, single = true, bots = true, note = app.store.title(chat)) { l ->
+            l.firstOrNull()?.let { id -> open = TdApi.ChatMember(TdApi.MessageSenderUser(id), "", 0, 0, TdApi.ChatMemberStatusMember(0)) }
+        } else uz.messa.app.ui.common.PeoplePicker(
+            if (channel) t(R.string.add_subscribers) else t(R.string.add_members), t(R.string.add), { add = false }, present = present, bots = true, note = app.store.title(chat),
+            link = { scope.launch { try { context.copyText(uz.messa.app.ui.common.inviteLink(app, chat)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } },
+        ) { l ->
+            scope.launch {
+                try {
+                    failed = uz.messa.app.ui.common.addMembers(app, chat, l)
+                    if (failed.size < l.size) context.toast(t(R.string.x_added, l.size - failed.size))
+                } catch (e: TdException) { context.toast(e.message.orEmpty()) }
+                version++
+            }
+        }
     }
+    if (failed.isNotEmpty()) uz.messa.app.ui.common.NotAddedSheet(chat, failed) { failed = emptyList() }
 }
 
 @Composable

@@ -211,22 +211,12 @@ fun NotificationsScreen() {
 @Composable
 fun PrivacyScreen() {
     val app = LocalContext.current.messa
-    val context = LocalContext.current
     val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
-    // Tartib Telegram iOS'dagidek
-    val items = listOf(
-        Triple(t(R.string.phone_number), R.drawable.ic_call, TdApi.UserPrivacySettingShowPhoneNumber() as TdApi.UserPrivacySetting), Triple(t(R.string.last_seen), R.drawable.ic_schedule, TdApi.UserPrivacySettingShowStatus()),
-        Triple(t(R.string.profile_photo), R.drawable.ic_image, TdApi.UserPrivacySettingShowProfilePhoto()), Triple(t(R.string.bio), R.drawable.ic_info, TdApi.UserPrivacySettingShowBio()),
-        Triple(t(R.string.birthday), R.drawable.ic_calendar_month, TdApi.UserPrivacySettingShowBirthdate()),
-        Triple(t(R.string.forwarded_messages), R.drawable.ic_forward, TdApi.UserPrivacySettingShowLinkInForwardedMessages()), Triple(t(R.string.calls), R.drawable.ic_phone_in_talk, TdApi.UserPrivacySettingAllowCalls()),
-        Triple(t(R.string.voice_messages), R.drawable.ic_mic, TdApi.UserPrivacySettingAllowPrivateVoiceAndVideoNoteMessages()), Triple(t(R.string.adding_to_groups), R.drawable.ic_group_add, TdApi.UserPrivacySettingAllowChatInvites()),
-    )
     var v by remember { mutableIntStateOf(0) }
-    val rules by produceState<List<TdApi.UserPrivacySettingRules?>>(emptyList(), v) { value = items.map { app.td.tryOrNull(TdApi.GetUserPrivacySettingRules(it.third)) } }
-    var edit by remember { mutableIntStateOf(-1) }
-    fun base(r: TdApi.UserPrivacySettingRules?): Int = when { r == null -> -1; r.rules.any { it is TdApi.UserPrivacySettingRuleAllowAll } -> 0; r.rules.any { it is TdApi.UserPrivacySettingRuleAllowContacts } -> 1; else -> 2 }
-    val names = listOf(t(R.string.everybody), t(R.string.my_contacts), t(R.string.nobody))
+    // Istisnolar boshqa sahifada o'zgaradi - TDLib xabaridan keyin qayta o'qiladi
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.td.updates.collect { if (it is TdApi.UpdateUserPrivacySettingRules) v++ } }
+    val rules by produceState<List<PrivacyState?>>(emptyList(), v) { value = PrivacyKind.entries.map { k -> app.td.tryOrNull(TdApi.GetUserPrivacySettingRules(k.setting()))?.let(PrivacyState::of) } }
+    val names = privacyNames()
     val blocked by produceState<Int?>(null) { value = app.td.tryOrNull(TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 1))?.totalCount }
     val twoStep by produceState<Boolean?>(null) { value = app.td.tryOrNull(TdApi.GetPasswordState())?.hasPassword }
     Page(t(R.string.privacy_security)) {
@@ -236,16 +226,7 @@ fun PrivacyScreen() {
             Row3(t(R.string.passcode_lock), icon = R.drawable.ic_lock_fill, hue = Hue.Green, value = if (LocalSettings.current.passcode.isNotEmpty()) t(R.string.on) else t(R.string.off)) { nav.go(Route.Passcode) },
         ))
         SectionTitle(t(R.string.who_can_see))
-        SegmentedGroup(items.mapIndexed { i, (t, ic, _) -> Row3(t, icon = ic, hue = Hue.Grey, value = names.getOrNull(base(rules.getOrNull(i)))) { edit = i } })
-    }
-    if (edit >= 0) {
-        val i = edit
-        uz.messa.app.ui.common.ChoiceSheet(items[i].first, names, base(rules.getOrNull(i)), { edit = -1 }, t(R.string.who_can_see)) { k ->
-            // Istisno qoidalari (aniq foydalanuvchi/guruhlar) saqlab qolinadi
-            val keep = rules.getOrNull(i)?.rules.orEmpty().filter { it !is TdApi.UserPrivacySettingRuleAllowAll && it !is TdApi.UserPrivacySettingRuleAllowContacts && it !is TdApi.UserPrivacySettingRuleRestrictAll && it !is TdApi.UserPrivacySettingRuleRestrictContacts }
-            val b: List<TdApi.UserPrivacySettingRule> = when (k) { 0 -> listOf(TdApi.UserPrivacySettingRuleAllowAll()); 1 -> listOf(TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll()); else -> listOf(TdApi.UserPrivacySettingRuleRestrictAll()) }
-            scope.launch { try { app.td.send(TdApi.SetUserPrivacySettingRules(items[i].third, TdApi.UserPrivacySettingRules((keep + b).toTypedArray()))) } catch (e: TdException) { context.toast(e.message.orEmpty()) }; v++ }
-        }
+        SegmentedGroup(PrivacyKind.entries.mapIndexed { i, k -> Row3(t(k.title), icon = k.icon, hue = Hue.Grey, value = rules.getOrNull(i)?.label(names)) { nav.go(Route.PrivacyRule(k)) } })
     }
 }
 
@@ -355,12 +336,10 @@ fun EditProfileScreen() {
     val shownBirth = if (birthChanged) birth else full?.birthdate
     var bio by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
-        if (u != null) scope.launch { copyToCache(context, u)?.let { f -> try { app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } }
-    }
+    val pick = uz.messa.app.ui.profile.rememberPhotoSetter(me.profilePhoto?.let { x -> { scope.launch { try { app.td.send(TdApi.DeleteProfilePhoto(x.id)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } } }) { f -> app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) }
     Page(t(R.string.profile)) {
         Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-            Box(Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+            Box(Modifier.clickable { pick() }) {
                 UserAvatar(me, 132.dp, shape = MaterialShapes.Cookie9Sided.toShape())
                 Box(Modifier.align(Alignment.BottomEnd).size(44.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(MaterialTheme.colorScheme.tertiary), Alignment.Center) { Ic(R.drawable.ic_photo_camera, t(R.string.change_photo), tint = MaterialTheme.colorScheme.onTertiary) }
             }

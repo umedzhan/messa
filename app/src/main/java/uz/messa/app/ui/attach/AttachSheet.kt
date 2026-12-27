@@ -1,5 +1,7 @@
 package uz.messa.app.ui.attach
 
+import uz.messa.app.ui.common.sideScroll
+import uz.messa.app.ui.common.edgeSwipe
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -7,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -198,7 +199,7 @@ fun AttachSheet(model: ChatModel, close: () -> Unit) {
                 AnimatedContent(tab == Tab.Gallery && picked.isNotEmpty(), label = "bar") { sending ->
                     if (sending) SendBar(caption, picked.size, busy, { caption = it }, { scope.launch { sheet.expand() } }, ::send)
                     else Surface(shape = CircleShape, color = c.primaryContainer, shadowElevation = 6.dp) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp), Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.sideScroll().padding(6.dp), Arrangement.spacedBy(2.dp)) {
                             Tab.entries.filter { it != Tab.Gift || giftTo != null }.forEach { x ->
                                 val sel = x == tab
                                 val view = remember { BringIntoViewRequester() }
@@ -296,7 +297,7 @@ private fun MediaPreview(list: List<MediaItem>, start: MediaItem, picked: List<M
     val pager = rememberPagerState(list.indexOf(start).coerceAtLeast(0)) { list.size }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { list[it].uri.toString() }) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize().edgeSwipe(pager), key = { list[it].uri.toString() }) { i ->
                 val m = list[i]
                 if (m.video && i == pager.settledPage) LoopVideo(m.uri.toString(), Modifier.fillMaxSize(), ContentScale.Fit)
                 else AsyncImage(m.uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

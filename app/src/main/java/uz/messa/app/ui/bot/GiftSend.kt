@@ -1,10 +1,10 @@
 package uz.messa.app.ui.bot
 
+import uz.messa.app.ui.common.sideScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,7 +145,7 @@ private fun Shop(owner: TdApi.MessageSender, self: Boolean, stars: Long, gifts: 
         }
         item(span = { GridItemSpan(3) }) { Head(t(R.string.gift_stars), if (self) t(R.string.gift_stars_self_text) else t(R.string.gift_stars_text)) }
         if (all.isNotEmpty()) item(span = { GridItemSpan(3) }) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().sideScroll(), Arrangement.spacedBy(8.dp)) {
                 @Composable fun chip(v: Long, label: String) = FilterChip(filter == v, { filter = v }, { Text(label) }, shape = CircleShape)
                 chip(0, t(R.string.all))
                 if (all.any { it.gift.overallLimits != null }) chip(-1, t(R.string.gift_limited))

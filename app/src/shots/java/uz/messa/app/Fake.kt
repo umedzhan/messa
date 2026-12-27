@@ -200,6 +200,18 @@ object Fake {
         emit(TdApi.UpdateUser(app.store.me!!.apply { profileBackgroundCustomEmojiId = 301; upgradedGiftColors = g; emojiStatus = st }))
         emit(TdApi.UpdateChatAccentColors(CHANNEL, 0, 0, g, 3, 301)); emit(TdApi.UpdateChatEmojiStatus(CHANNEL, st))
     }
+    /** Odam tanlash, maxfiylik istisnolari va a'zolar. */
+    fun people() {
+        app.td.stub = { f -> when (f) {
+            is TdApi.GetContacts -> TdApi.Users(5, longArrayOf(2, 3, 4, 5, 6))
+            is TdApi.GetUserPrivacySettingRules -> TdApi.UserPrivacySettingRules(if (f.setting is TdApi.UserPrivacySettingShowBio) arrayOf(TdApi.UserPrivacySettingRuleAllowAll())
+                else arrayOf(TdApi.UserPrivacySettingRuleAllowUsers(longArrayOf(2, 5)), TdApi.UserPrivacySettingRuleRestrictUsers(longArrayOf(3)), TdApi.UserPrivacySettingRuleAllowChatMembers(longArrayOf(GROUP)), TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll()))
+            is TdApi.SearchChatMembers -> TdApi.ChatMembers(2, arrayOf(TdApi.ChatMember(TdApi.MessageSenderUser(ME), "", 0, 0, TdApi.ChatMemberStatusCreator(false, true)), TdApi.ChatMember(TdApi.MessageSenderUser(4), "", 0, 0, TdApi.ChatMemberStatusMember(0))))
+            is TdApi.AddChatMembers -> { sent += f; TdApi.FailedToAddMembers(arrayOf(TdApi.FailedToAddMember(5, false, false), TdApi.FailedToAddMember(6, true, true))) }
+            is TdApi.SetUserPrivacySettingRules -> { sent += f; TdApi.Ok() }
+            else -> null
+        } }
+    }
     fun profileColor() {
         val c = TdApi.ProfileAccentColors(intArrayOf(0x3E6B8F), intArrayOf(0x2F5D86, 0x4F8F8B), intArrayOf(0x3E6B8F, 0x4F8F8B))
         emit(TdApi.UpdateProfileAccentColors(arrayOf(TdApi.ProfileAccentColor(3, c, c, 0, 0)), intArrayOf(3)))

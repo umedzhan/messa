@@ -140,7 +140,7 @@ private const val HOLD_MS = 400
 private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
     val meta: Map<String, Any> = when (r) {
         Route.Home -> ListDetailSceneStrategy.listPane { EmptyState(R.drawable.ic_forum, t(R.string.select_a_chat), t(R.string.open_a_chat_from_the_list_on_the_left)) }
-        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile, Route.ProfileColor, is Route.ManageChat, is Route.ChatPermissions, is Route.ChatMembers, is Route.InviteLinks, is Route.JoinRequests, Route.Folders, is Route.EditFolder, Route.Proxy, Route.Calls -> ListDetailSceneStrategy.detailPane()
+        is Route.Chat, is Route.Topics, Route.Archive, Route.Appearance, Route.Notifications, Route.Privacy, is Route.PrivacyRule, Route.Blocked, Route.Devices, Route.StorageUse, Route.EditProfile, Route.About, Route.Music, Route.MyProfile, Route.ProfileColor, is Route.ManageChat, is Route.ChatPermissions, is Route.ChatMembers, is Route.InviteLinks, is Route.JoinRequests, Route.Folders, is Route.EditFolder, Route.Proxy, Route.Calls -> ListDetailSceneStrategy.detailPane()
         is Route.Profile -> ListDetailSceneStrategy.extraPane()
         else -> emptyMap()
     }
@@ -181,6 +181,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             Route.Appearance -> AppearanceScreen()
             Route.Notifications -> NotificationsScreen()
             Route.Privacy -> PrivacyScreen()
+            is Route.PrivacyRule -> uz.messa.app.ui.settings.PrivacyRuleScreen(k.kind)
             Route.Blocked -> BlockedScreen()
             Route.Devices -> DevicesScreen()
             Route.StorageUse -> StorageScreen()

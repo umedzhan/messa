@@ -1,5 +1,6 @@
 package uz.messa.app.ui.chat
 
+import uz.messa.app.ui.common.sideScroll
 import uz.messa.app.i18n.t
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -21,7 +22,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import kotlin.math.abs
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -445,7 +445,7 @@ private fun SearchBarRow(model: ChatModel, close: () -> Unit) {
                 }
             },
         )
-        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        uz.messa.app.ui.common.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (group) item("from") {
                 androidx.compose.material3.FilterChip(sender != null, { if (sender != null) sender = null else pickSender = true }, {
                     Text(sender?.let { t(R.string.from_x, app.store.senderName(it)) } ?: t(R.string.from_whom), maxLines = 1)
@@ -659,7 +659,7 @@ private fun MessageMenu(m: TdApi.Message, msgs: List<Msg>, model: ChatModel, a: 
     }
     PopupMenu(true, { model.menuFor = 0 }, listOf(main, more), header = if (reactions.isEmpty()) null else ({
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 2.dp) {
-            Row(Modifier.widthIn(max = 280.dp).horizontalScroll(rememberScrollState()).padding(6.dp)) {
+            Row(Modifier.widthIn(max = 280.dp).sideScroll().padding(6.dp)) {
                 reactions.take(24).forEach { r -> Box(Modifier.size(42.dp).clip(MaterialShapes.Cookie9Sided.toShape()).clickable { model.menuFor = 0; model.react(m, r.type) }, Alignment.Center) { ReactionGlyph(r.type, 26) } }
                 Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).clickable { model.menuFor = 0; model.reactPick = m }, Alignment.Center) { Ic(R.drawable.ic_add, t(R.string.more_reactions), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
             }

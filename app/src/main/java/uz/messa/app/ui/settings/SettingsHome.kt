@@ -273,9 +273,7 @@ private fun ProfileCard(me: TdApi.User?, status: () -> Unit, open: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val look = userLook(me)
     val on = look?.onColor() ?: c.onPrimaryContainer
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
-        if (u != null) scope.launch { copyToCache(context, u)?.let { f -> try { app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } }
-    }
+    val pick = uz.messa.app.ui.profile.rememberPhotoSetter(me?.profilePhoto?.let { x -> { scope.launch { try { app.td.send(TdApi.DeleteProfilePhoto(x.id)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } } }) { f -> app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) }
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     Surface(open, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.extraLarge, color = if (look != null) look.colors.last() else c.primaryContainer, contentColor = on, interactionSource = press) {
@@ -294,7 +292,7 @@ private fun ProfileCard(me: TdApi.User?, status: () -> Unit, open: () -> Unit) {
                 ProfileActions(
                     on, Modifier,
                     Triple(t(R.string.status_short), R.drawable.ic_mood, status), Triple(t(R.string.color), R.drawable.ic_palette) { nav.go(Route.ProfileColor) },
-                    Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pick() },
                 )
             }
         }
