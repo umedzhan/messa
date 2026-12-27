@@ -171,8 +171,10 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     private fun edit(id: Long, f: (TdApi.Message) -> Unit) {
         val i = msgs.indexOfFirst { it.id == id }
         if (i < 0) return
-        f(msgs[i].m)
-        set(msgs.toMutableList().also { it[i] = Msg(it[i].m, it[i].rev + 1) })
+        val m = msgs[i].m.fresh()
+        f(m)
+        if (pinned?.id == id) pinned = m
+        set(msgs.toMutableList().also { it[i] = Msg(m, it[i].rev + 1) })
     }
 
     private fun mine(m: TdApi.Message) = m.chatId == chatId && m.schedulingState == null && (topicId == 0 || (m.topicId as? TdApi.MessageTopicForum)?.forumTopicId == topicId)
@@ -351,7 +353,9 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
         td.post(TdApi.SendChatAction(chatId, topicRef, "", a))
     }
 
-    fun react(m: TdApi.Message, r: TdApi.ReactionType) = run {
+    fun react(x: TdApi.Message, r: TdApi.ReactionType) = run {
+        // Albomda reaksiyalar birinchi xabarga tegishli
+        val m = if (x.mediaAlbumId == 0L) message(x.id) ?: x else msgs.lastOrNull { it.m.mediaAlbumId == x.mediaAlbumId }?.m ?: x
         val chosen = m.interactionInfo?.reactions?.reactions?.any { it.isChosen && sameReaction(it.type, r) } == true
         if (chosen) td.send(TdApi.RemoveMessageReaction(chatId, m.id, r)) else td.send(TdApi.AddMessageReaction(chatId, m.id, r, false, true))
     }

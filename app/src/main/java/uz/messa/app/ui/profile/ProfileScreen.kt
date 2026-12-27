@@ -174,7 +174,7 @@ fun ProfileScreen(chatId: Long) {
             item("head") {
               Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val shape = rememberMorph(if (user != null) MaterialShapes.Circle else MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, avatarActive)
+                    val shape = rememberMorph(uz.messa.app.ui.common.Flower, MaterialShapes.Clover4Leaf, avatarActive)
                     val rot by animateFloatAsState(if (avatarActive) 90f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "rot")
                     Box(Modifier.size(156.dp).rotate(rot).clip(shape).clickable { if (!self && chat.photo != null) nav.go(Route.ProfilePhotos(chatId)) else avatarActive = !avatarActive }, Alignment.Center) {
                         AvatarImage(if (self) null else chat.photo?.big, chat.photo?.minithumbnail, chat.title, chat.id, 156.dp, androidx.compose.ui.graphics.RectangleShape, Modifier.rotate(-rot), icon = if (self) R.drawable.ic_bookmark_fill else null)
@@ -204,7 +204,7 @@ fun ProfileScreen(chatId: Long) {
                     if (user != null && !self && user.type is TdApi.UserTypeRegular) add(Triple(t(R.string.send_gift), R.drawable.ic_stars_2) { giftShop = true })
                     if (chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular) add(Triple(t(R.string.secret_chat_action), R.drawable.ic_lock) { run(TdApi.CreateNewSecretChat(user.id)) { (it as? TdApi.Chat)?.let { c -> nav.openChat(c.id) } }; Unit })
                     if (secret != null) add(Triple(t(R.string.key), R.drawable.ic_key) { key = true })
-                    if (username != null) add(Triple(t(R.string.copy_link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
+                    if (username != null) add(Triple(t(R.string.link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
                 }
                 var more by remember { mutableStateOf(false) }
                 val shown = if (extra.size == 1 && main.size < 4) main + extra else main
@@ -230,6 +230,7 @@ fun ProfileScreen(chatId: Long) {
                     }
                 }
             }
+            if (user != null && user.type is TdApi.UserTypeRegular) item("music") { uz.messa.app.ui.media.ProfileMusicBar(user.id, self, onLook) }
             item("info") {
                 val rows = buildList {
                     if (user?.phoneNumber?.isNotEmpty() == true) add(Row3(uz.messa.app.ui.settings.prettyPhone(user.phoneNumber), t(R.string.phone), R.drawable.ic_call) { context.copyText("+${user.phoneNumber}") })
@@ -240,7 +241,6 @@ fun ProfileScreen(chatId: Long) {
                 }
                 if (rows.isNotEmpty()) { SectionTitle(t(R.string.info)); SegmentedGroup(rows) }
             }
-            if (user != null && user.type is TdApi.UserTypeRegular) item("music") { Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(user.id, self) } }
             // Ulashilganlar: tablar tepada yopishib turadi (Newsfeed'dagi kabi)
             val giftsOn = user != null || sg?.isChannel == true
             val tabs = buildList {

@@ -2,6 +2,8 @@
 
 package uz.messa.app.ui.stories
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import uz.messa.app.i18n.t
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -163,7 +165,10 @@ private fun AuthorPage(chatId: Long, only: List<Int>, start: Int, active: Boolea
     var stopped by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { stopped = true }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { stopped = false }
-    val paused = held || overlay || typing || stopped || !active
+    var viewers by remember(id) { mutableStateOf(false) }
+    val paused = held || overlay || typing || stopped || viewers || !active
+    val pull = remember { Animatable(0f) }
+    val reply = remember { androidx.compose.ui.focus.FocusRequester() }
     fun next() { if (index < list.lastIndex) index++ else step(1) }
     fun prev() { if (index > 0) index-- else step(-1) }
 
@@ -177,7 +182,19 @@ private fun AuthorPage(chatId: Long, only: List<Int>, start: Int, active: Boolea
     // Keyingisini oldindan yuklash
     LaunchedEffect(id) { list.getOrNull(index + 1)?.let { n -> app.td.tryOrNull(TdApi.GetStory(chatId, n, false))?.content?.let { c -> ((c as? TdApi.StoryContentPhoto)?.photo?.sizes?.lastOrNull()?.photo ?: (c as? TdApi.StoryContentVideo)?.video?.video)?.let { app.td.post(TdApi.DownloadFile(it.id, 10, 0, 0, false)) } } } }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().graphicsLayer { val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f); val k = 1f - offset * .12f; scaleX = k; scaleY = k; alpha = 1f - offset * .4f }) {
+    val own = s != null && (chatId == app.store.selfId || s.canGetInteractions)
+    // Tepaga tortish: o'zimnikida ko'rganlar, boshqalarnikida javob yozish. Pastga tortish: yopish.
+    val drag = Modifier.pointerInput(s?.id, own) {
+        val up = 56.dp.toPx(); val down = 120.dp.toPx(); val max = 140.dp.toPx()
+        fun settle() {
+            val y = pull.value
+            if (y > down) { nav.back(); return }
+            if (y < -up && s != null) { if (own) viewers = true else if (s.canBeReplied) runCatching { reply.requestFocus() } }
+            scope.launch { pull.animateTo(0f) }
+        }
+        detectVerticalDragGestures(onDragEnd = { settle() }, onDragCancel = { scope.launch { pull.animateTo(0f) } }) { ch, dy -> if (!typing) { ch.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(-max)) } } }
+    }
+    Column(Modifier.fillMaxSize().then(drag).graphicsLayer { val y = pull.value; translationY = if (y < 0) y * .5f else y; val k = 1f - (y / size.height).coerceIn(0f, 1f) * .35f; scaleX = k; scaleY = k }.statusBarsPadding().navigationBarsPadding().imePadding().graphicsLayer { val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f); val k = 1f - offset * .12f; scaleX = k; scaleY = k; alpha = 1f - offset * .4f }) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF161616))) {
             when (val c = s?.content) {
                 is TdApi.StoryContentPhoto -> {
@@ -235,10 +252,11 @@ private fun AuthorPage(chatId: Long, only: List<Int>, start: Int, active: Boolea
             )
         }
         if (s != null) {
-            if (chatId == app.store.selfId || s.canGetInteractions) OwnBar(s) { overlay = it }
-            else ReplyBar(s, { typing = it }, { reload++ }) { e -> context.toast(e) }
+            if (own) OwnBar(s) { viewers = true }
+            else ReplyBar(s, reply, { typing = it }, { reload++ }) { e -> context.toast(e) }
         }
     }
+    if (viewers && s != null) CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { ViewersSheet(s) { viewers = false } }
 }
 
 @Composable
@@ -264,7 +282,7 @@ private fun StoryHeader(
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val chat = app.store.chats[chatId]
             Row(Modifier.weight(1f).clip(CircleShape).clickable { nav.go(Route.Profile(chatId)) }, verticalAlignment = Alignment.CenterVertically) {
-                ChatAvatar(if (chat != null && app.store.isSelf(chat)) null else chat, 40.dp)
+                if (chatId == app.store.selfId) uz.messa.app.ui.common.UserAvatar(app.store.me, 40.dp) else ChatAvatar(chat, 40.dp)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(if (chat != null && app.store.isSelf(chat)) t(R.string.my_story) else chat?.let { app.store.title(it) }.orEmpty(), style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +319,7 @@ private fun StoryHeader(
 }
 
 @Composable
-private fun ReplyBar(s: TdApi.Story, typing: (Boolean) -> Unit, reload: () -> Unit, toast: (String) -> Unit) {
+private fun ReplyBar(s: TdApi.Story, focus: androidx.compose.ui.focus.FocusRequester, typing: (Boolean) -> Unit, reload: () -> Unit, toast: (String) -> Unit) {
     val app = LocalContext.current.messa
     val scope = rememberCoroutineScope()
     val fm = LocalFocusManager.current
@@ -326,7 +344,7 @@ private fun ReplyBar(s: TdApi.Story, typing: (Boolean) -> Unit, reload: () -> Un
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (s.canBeReplied) OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f).onFocusChanged { focused = it.isFocused; typing(it.isFocused) }, placeholder = { Text(t(R.string.reply_2)) }, shape = CircleShape, singleLine = true,
+                text, { text = it }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused; typing(it.isFocused) }, placeholder = { Text(t(R.string.reply_2)) }, shape = CircleShape, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() },
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = .4f), focusedBorderColor = Color.White, cursorColor = Color.White, focusedPlaceholderColor = Color.White.copy(alpha = .6f), unfocusedPlaceholderColor = Color.White.copy(alpha = .6f)),
             ) else Spacer(Modifier.weight(1f))
@@ -341,29 +359,78 @@ private fun ReplyBar(s: TdApi.Story, typing: (Boolean) -> Unit, reload: () -> Un
 }
 
 @Composable
-private fun OwnBar(s: TdApi.Story, overlay: (Boolean) -> Unit) {
+private fun OwnBar(s: TdApi.Story, open: () -> Unit) {
     val app = LocalContext.current.messa
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(open) { overlay(open) }
     val i = s.interactionInfo
-    Row(Modifier.fillMaxWidth().padding(12.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f)).clickable(s.canGetInteractions) { open = true }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        i?.recentViewerUserIds?.take(3)?.forEach { uz.messa.app.ui.common.UserAvatar(app.store.users[it], 28.dp, Modifier.padding(end = 2.dp)) }
-        Ic(R.drawable.ic_visibility, null, Modifier.padding(start = 6.dp).size(20.dp))
-        Text(if ((i?.viewCount ?: 0) == 0) t(R.string.no_views_yet) else "${Fmt.count(i!!.viewCount)} ko'rish", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLargeEmphasized)
-        if ((i?.reactionCount ?: 0) > 0) { Ic(R.drawable.ic_favorite_fill, null, Modifier.size(20.dp), Color(0xFFFF5470)); Text(Fmt.count(i!!.reactionCount), Modifier.padding(start = 4.dp)) }
+    val views = i?.viewCount ?: 0
+    Column(Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = open).padding(horizontal = 12.dp).padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Ic(R.drawable.ic_keyboard_arrow_up, null, Modifier.size(20.dp), Color.White.copy(alpha = .6f))
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = .14f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val who = i?.recentViewerUserIds?.take(3).orEmpty()
+            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { who.forEach { uz.messa.app.ui.common.UserAvatar(app.store.users[it], 28.dp) } }
+            if (who.isEmpty()) Ic(R.drawable.ic_visibility, null, Modifier.size(20.dp))
+            Text(if (views == 0) t(R.string.no_views_yet) else t(R.string.views_n, Fmt.count(views)), Modifier.padding(start = 10.dp).weight(1f), style = MaterialTheme.typography.labelLargeEmphasized)
+            if ((i?.reactionCount ?: 0) > 0) { Ic(R.drawable.ic_favorite_fill, null, Modifier.size(20.dp), Color(0xFFFF5470)); Text(Fmt.count(i!!.reactionCount), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLargeEmphasized) }
+        }
     }
-    if (open) ModalBottomSheet({ open = false }) {
-        val list by produceState<List<TdApi.StoryInteraction>?>(null, s.id) { value = if (s.posterChatId == app.store.selfId) app.td.tryOrNull(TdApi.GetStoryInteractions(s.id, "", false, false, true, "", 100))?.interactions?.toList().orEmpty() else emptyList() }
+}
+
+/** Hikoyani ko'rganlar: jami sonlar, hammasi/kontaktlar, reaksiya bildirganlar tepada; oxiriga yetganda davomi yuklanadi. */
+@Composable
+private fun ViewersSheet(s: TdApi.Story, close: () -> Unit) {
+    val app = LocalContext.current.messa
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val c = MaterialTheme.colorScheme
+    val own = s.posterChatId == app.store.selfId
+    var tab by remember { mutableIntStateOf(0) }
+    var list by remember { mutableStateOf<List<TdApi.StoryInteraction>?>(null) }
+    var offset by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    suspend fun load(first: Boolean) {
+        busy = true
+        val from = if (first) "" else offset
+        val r = app.td.tryOrNull(if (own) TdApi.GetStoryInteractions(s.id, "", tab == 1, false, true, from, 50) else TdApi.GetChatStoryInteractions(s.posterChatId, s.id, null, false, from, 50))
+        list = ((if (first) emptyList() else list.orEmpty()) + r?.interactions.orEmpty()).distinctBy { Store.senderId(it.actorId) to it.type.constructor }
+        offset = r?.nextOffset.orEmpty()
+        busy = false
+    }
+    LaunchedEffect(tab) { list = null; load(true) }
+    ModalBottomSheet(close) {
         val l = list
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t(R.string.stat_viewers), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmallEmphasized)
+            s.interactionInfo?.let { i ->
+                Ic(R.drawable.ic_visibility, null, Modifier.size(20.dp), c.onSurfaceVariant); Text(Fmt.count(i.viewCount), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.titleMediumEmphasized)
+                if (i.reactionCount > 0) { Ic(R.drawable.ic_favorite_fill, null, Modifier.padding(start = 14.dp).size(20.dp), Color(0xFFFF5470)); Text(Fmt.count(i.reactionCount), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.titleMediumEmphasized) }
+            }
+        }
+        if (own) { Connected(listOf(t(R.string.all), t(R.string.contacts)), tab) { tab = it }; Spacer(Modifier.height(12.dp)) }
         when {
-            l == null -> Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() }
-            l.isEmpty() -> Text(if (s.hasExpiredViewers) t(R.string.the_viewers_list_has_expired) else t(R.string.the_list_is_empty), Modifier.padding(32.dp))
+            l == null -> Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { LoadingIndicator() }
+            l.isEmpty() -> Text(
+                if (s.hasExpiredViewers) t(R.string.the_viewers_list_has_expired) else t(R.string.the_list_is_empty), Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = c.onSurfaceVariant,
+            )
             else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 itemsIndexed(l) { n, x ->
+                    if (n == l.lastIndex && offset.isNotEmpty() && !busy) LaunchedEffect(offset) { scope.launch { load(false) } }
                     SegmentedListItem(
-                        ListItemDefaults.segmentedShapes(n, l.size), leadingContent = { SenderAvatar(x.actorId, 44.dp) }, supportingContent = { Text(Fmt.ago(x.interactionDate)) },
-                        trailingContent = { (x.type as? TdApi.StoryInteractionTypeView)?.chosenReactionType?.let { ReactionGlyph(it, 22) } },
-                    ) { Text(app.store.senderName(x.actorId).ifEmpty { t(R.string.user_x, Store.senderId(x.actorId)) }) }
+                        onClick = {
+                            scope.launch {
+                                val id = when (val a = x.actorId) { is TdApi.MessageSenderUser -> app.td.tryOrNull(TdApi.CreatePrivateChat(a.userId, false))?.id; is TdApi.MessageSenderChat -> a.chatId; else -> null }
+                                if (id != null) { close(); nav.go(Route.Profile(id)) }
+                            }
+                        },
+                        shapes = ListItemDefaults.segmentedShapes(n, l.size), leadingContent = { SenderAvatar(x.actorId, 44.dp) }, supportingContent = { Text(Fmt.ago(x.interactionDate)) },
+                        trailingContent = {
+                            when (val ty = x.type) {
+                                is TdApi.StoryInteractionTypeView -> ty.chosenReactionType?.let { if (sameReaction(it, TdApi.ReactionTypeEmoji("❤"))) Ic(R.drawable.ic_favorite_fill, null, Modifier.size(22.dp), Color(0xFFFF5470)) else ReactionGlyph(it, 22) }
+                                else -> Ic(R.drawable.ic_forward, null, Modifier.size(20.dp), c.onSurfaceVariant)
+                            }
+                        },
+                        colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHighest),
+                    ) { Text(app.store.senderName(x.actorId).ifEmpty { t(R.string.user_x, Store.senderId(x.actorId)) }, style = MaterialTheme.typography.bodyLargeEmphasized, maxLines = 1) }
                 }
             }
         }

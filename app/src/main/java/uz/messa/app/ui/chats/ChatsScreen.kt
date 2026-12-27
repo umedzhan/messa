@@ -366,15 +366,16 @@ private fun StoriesRow() {
             copyToCache(context, uri)?.let { nav.go(Route.StoryPost(it.path, video)) }
         }
     }
+    val flower = uz.messa.app.ui.common.Flower.toShape()
     LazyRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item("me") {
-            StoryBubble(t(R.string.my_story), mine != null, mine?.let { s -> s.stories.any { it.storyId > s.maxReadStoryId } } == true, CircleShape, {
+            StoryBubble(t(R.string.my_story), mine != null, mine?.let { s -> s.stories.any { it.storyId > s.maxReadStoryId } } == true, flower, {
                 if (mine != null) nav.go(Route.StoryViewer(my)) else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            }, badge = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { UserAvatar(app.store.me, 56.dp) }
+            }, badge = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { UserAvatar(app.store.me, 56.dp, shape = flower) }
         }
         items(items, { it.chatId }) { s ->
             val chat = app.store.chats[s.chatId]
-            StoryBubble(chat?.title?.substringBefore(' ').orEmpty(), true, s.stories.any { it.storyId > s.maxReadStoryId }, avatarShape(chat), { nav.go(Route.StoryViewer(s.chatId)) }) { ChatAvatar(chat, 56.dp) }
+            StoryBubble(chat?.title?.substringBefore(' ').orEmpty(), true, s.stories.any { it.storyId > s.maxReadStoryId }, flower, { nav.go(Route.StoryViewer(s.chatId)) }) { ChatAvatar(chat, 56.dp, shape = flower) }
         }
     }
 }

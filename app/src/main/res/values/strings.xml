@@ -1062,4 +1062,6 @@
     <string name="my_stories_empty">Profilingizga saqlangan hikoyalar şu yerda körinadi.</string>
     <string name="my_archive_empty">Hikoyalaringiz 24 soatdan keyin şu yerga tuşadi. Ularni faqat siz körasiz.</string>
     <string name="profile_music_add">Profilga musiqa qöşiş</string>
+    <string name="songs_n">%1$s ta qöşiq</string>
+    <string name="views_n">%1$s marta körilgan</string>
 </resources>

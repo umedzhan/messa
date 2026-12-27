@@ -5,6 +5,14 @@ import org.drinkless.tdlib.TdApi
 import uz.messa.app.td.Fmt
 import uz.messa.app.td.Store
 
+private val FIELDS = TdApi.Message::class.java.fields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+
+/**
+ * Sayoz nusxa. Compose TDLib ob'ektlarini havola bo'yicha solishtiradi: xabar joyida o'zgartirilsa, uni parametr qilib olgan
+ * qismlar (reaksiyalar, bot tugmalari) qayta chizilmaydi. Shuning uchun har o'zgarish yangi ob'ektda qilinadi.
+ */
+fun TdApi.Message.fresh(): TdApi.Message = TdApi.Message().also { c -> FIELDS.forEach { it.set(c, it.get(this)) } }
+
 /** TDLib ob'ekti o'zgaruvchan; [rev] o'zgarsa Compose qayta chizadi. */
 @Immutable
 data class Msg(val m: TdApi.Message, val rev: Int = 0) { val id get() = m.id }

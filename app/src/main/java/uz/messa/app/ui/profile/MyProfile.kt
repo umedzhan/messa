@@ -195,6 +195,7 @@ fun MyProfileScreen() {
                         Triple(t(R.string.story_2), R.drawable.ic_amp_stories, addStory),
                     )
                 }
+                item("music") { uz.messa.app.ui.media.ProfileMusicBar(me.id, true, onLook) }
                 item("info") {
                     val rows = buildList {
                         val phone = uz.messa.app.ui.settings.prettyPhone(me.phoneNumber)
@@ -207,9 +208,8 @@ fun MyProfileScreen() {
                             if (bio.isEmpty()) add(Row3(t(R.string.write_about_yourself), icon = R.drawable.ic_edit) { nav.go(Route.EditProfile) }) else add(Row3(bio, t(R.string.bio), R.drawable.ic_info, onLong = { context.copyText(bio) }) { nav.go(Route.EditProfile) })
                         }
                     }
-                    Box(Modifier.padding(top = 16.dp)) { SegmentedGroup(rows) }
+                    Box(Modifier.padding(top = 12.dp)) { SegmentedGroup(rows) }
                 }
-                item("music") { Column(Modifier.fillMaxWidth()) { uz.messa.app.ui.media.ProfileMusicSection(me.id, true) } }
                 stickyHeader("tabs") {
                     ProfileTabsBar(list, collapsed, look, pad.calculateTopPadding()) { Connected(listOf(t(R.string.stories), t(R.string.archive), t(R.string.gifts)), tab) { tab = it } }
                 }

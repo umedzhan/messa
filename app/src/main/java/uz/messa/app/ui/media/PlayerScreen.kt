@@ -1,12 +1,29 @@
 package uz.messa.app.ui.media
 
+import uz.messa.app.ui.theme.seedScheme
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.materialkolor.hct.Hct
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import uz.messa.app.i18n.t
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +44,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,7 +60,6 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -61,11 +75,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,7 +99,6 @@ import uz.messa.app.ui.common.EmptyState
 import uz.messa.app.ui.common.Ic
 import uz.messa.app.ui.common.IcButton
 import uz.messa.app.ui.common.TdImage
-import uz.messa.app.ui.common.rememberMorph
 
 /** Muqova: bo'lmasa tonal fonda nota. */
 @Composable
@@ -112,89 +123,197 @@ fun PlayerScreen() {
     val nav = LocalNav.current
     val s by app.audio.state.collectAsState()
     val queue by app.audio.queue.collectAsState()
-    var showQueue by remember { mutableStateOf(false) }
     LaunchedEffect(s.key) { if (s.key.isEmpty()) nav.back() }
-    val c = MaterialTheme.colorScheme
-    val spin = rememberInfiniteTransition(label = "spin")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
-    Box(Modifier.fillMaxSize().background(c.surface)) {
-        // Fon: muqovaning xira, kattalashtirilgan nusxasi
-        val bg = s.track?.let { Artwork.cached(it.fileId)?.first }
-        if (bg != null) androidx.compose.foundation.Image(bg, null, Modifier.fillMaxSize().blur(80.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        else s.track?.cover?.let { TdImage(it, s.track?.mini, Modifier.fillMaxSize().blur(80.dp)) }
-        Box(Modifier.fillMaxSize().background(c.surface.copy(alpha = .72f)))
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IcButton(R.drawable.ic_expand_more, t(R.string.close)) { nav.back() }
-                Text(if (s.count > 1) "${s.index + 1} / ${s.count}" else t(R.string.now_playing), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLargeEmphasized)
-                s.track?.takeIf { !it.voice }?.let { tr ->
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val scope2 = androidx.compose.runtime.rememberCoroutineScope()
-                    val pv by ProfileMusic.version.collectAsState()
-                    val on by androidx.compose.runtime.produceState(false, tr.fileId, pv) { value = ProfileMusic.isOnProfile(tr) }
-                    IcButton(if (on) R.drawable.ic_check_circle else R.drawable.ic_add, if (on) t(R.string.remove_from_profile) else t(R.string.add_to_profile)) {
-                        scope2.launch { if (on) ProfileMusic.remove(ctx, tr.fileId) else ProfileMusic.add(ctx, tr) }
+    PlayerContent(s, queue, app.audio) { nav.back() }
+}
+
+/** Muqovaning eng to'yingan rangi: pleyer sxemasi shundan quriladi. null - rangsiz yoki hali yuklanmagan. */
+private fun coverSeed(b: androidx.compose.ui.graphics.ImageBitmap): Int? {
+    val n = 24
+    val px = IntArray(n * n)
+    android.graphics.Bitmap.createScaledBitmap(b.asAndroidBitmap(), n, n, true).getPixels(px, 0, n, 0, 0, n, n)
+    // 24 ta rang sektori; chroma og'irligi bilan eng kuchlisi yutadi
+    val weight = DoubleArray(24); val best = arrayOfNulls<Hct>(24)
+    for (p in px) {
+        val h = Hct.fromInt(p)
+        if (h.chroma < 12 || h.tone < 12 || h.tone > 95) continue
+        val i = (h.hue / 15).toInt().coerceIn(0, 23)
+        weight[i] += h.chroma
+        if ((best[i]?.chroma ?: 0.0) < h.chroma) best[i] = h
+    }
+    return best[weight.indices.maxBy { weight[it] }]?.toInt()
+}
+
+@Composable
+private fun rememberCoverScheme(t: Track?): androidx.compose.material3.ColorScheme {
+    val base = MaterialTheme.colorScheme
+    val dark = base.surface.luminance() < .5f
+    val f = if (t != null && !t.voice) uz.messa.app.ui.common.rememberTdFile(t.file, download = false) else null
+    val seed by produceState<Int?>(null, t?.fileId, f?.local?.isDownloadingCompleted, f?.local?.downloadedPrefixSize?.let { it / (256 * 1024) }) {
+        val art = f?.let { Artwork.load(it)?.first }
+        value = if (art == null) null else withContext(Dispatchers.Default) { runCatching { coverSeed(art) }.getOrNull() }
+    }
+    return remember(seed, base, dark) { seed?.let { seedScheme(it, dark, uz.messa.app.data.Palette.TonalSpot, 0.0) } ?: base }
+}
+
+@Composable
+fun PlayerContent(s: AudioState, queue: List<Track>, a: AudioPlayer, close: () -> Unit) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var showQueue by remember { mutableStateOf(false) }
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    MaterialTheme(colorScheme = rememberCoverScheme(s.track)) {
+        val c = MaterialTheme.colorScheme
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides c.onSurface) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { translationY = pull.value; alpha = 1f - (pull.value / size.height).coerceIn(0f, 1f) * .6f }.pointerInput(Unit) {
+                // Pastga tortilsa yopiladi
+                val limit = 120.dp.toPx()
+                fun settle() = scope.launch { if (pull.value > limit) close() else pull.animateTo(0f) }
+                detectVerticalDragGestures(onDragEnd = { settle() }, onDragCancel = { settle() }) { ch, dy -> ch.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
+            }.background(c.surface),
+        ) {
+            val bg = s.track?.let { Artwork.cached(it.fileId)?.first }
+            if (bg != null) androidx.compose.foundation.Image(bg, null, Modifier.fillMaxSize().blur(80.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else s.track?.cover?.let { TdImage(it, s.track.mini, Modifier.fillMaxSize().blur(80.dp)) }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.surface.copy(alpha = .62f), c.surface.copy(alpha = .92f)))))
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IcButton(R.drawable.ic_expand_more, t(R.string.close), onClick = close)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(t(R.string.now_playing), style = MaterialTheme.typography.labelLargeEmphasized)
+                        if (s.count > 1) Text("${s.index + 1} / ${s.count}", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                    }
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        IcButton(R.drawable.ic_more_vert, t(R.string.menu)) { menu = true }
+                        uz.messa.app.ui.chat.PopupMenu(menu, { menu = false }, listOf(listOf(
+                            Triple(t(R.string.library), R.drawable.ic_library_music) { nav.go(uz.messa.app.ui.Route.Music) }, Triple(t(R.string.stop), R.drawable.ic_close) { a.stop() },
+                        )))
                     }
                 }
-                IcButton(R.drawable.ic_queue_music, t(R.string.queue)) { showQueue = true }
+                Covers(s, queue, a, Modifier.weight(1f).fillMaxWidth())
+                Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 24.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title.ifEmpty { t(R.string.audio) }, Modifier.basicMarquee(), style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1)
+                            Text(s.artist.ifEmpty { t(R.string.unknown_artist) }, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        s.track?.takeIf { !it.voice }?.let { ProfileToggle(it) }
+                    }
+                    Seek(s) { a.seek(it) }
+                    Controls(s, a)
+                    Tools(s, a) { showQueue = true }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
-            Spacer(Modifier.weight(.5f))
-            // O'ynayotganda gulsimon shakl sekin aylanadi, pauzada yumaloq kvadratga qaytadi
-            val shape = rememberMorph(MaterialShapes.Square, MaterialShapes.Cookie12Sided, s.playing)
-            Box(Modifier.fillMaxWidth().widthIn(max = 380.dp).aspectRatio(1f), Alignment.Center) {
-                Cover(s.track, 340.dp, shape, s.playing, Modifier.rotate(if (s.playing) angle else 0f))
-            }
-            Spacer(Modifier.weight(.5f))
-            Text(s.title.ifEmpty { t(R.string.audio) }, Modifier.fillMaxWidth().basicMarquee(), style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, textAlign = TextAlign.Center)
-            Text(s.artist.ifEmpty { t(R.string.unknown_artist) }, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
-            Seek(s.position, s.playing) { app.audio.seek(it) }
-            Row(Modifier.fillMaxWidth()) {
-                Text(Fmt.duration(s.positionSec), style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f))
-                Text(Fmt.duration(s.durationSec), style = MaterialTheme.typography.labelMedium)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                IconToggleButton(s.shuffle, { app.audio.toggleShuffle() }, shapes = IconButtonDefaults.toggleableShapes()) { Ic(R.drawable.ic_shuffle, t(R.string.shuffle), tint = if (s.shuffle) c.primary else c.onSurfaceVariant) }
-                FilledTonalIconButton({ app.audio.previous() }, IconButtonDefaults.shapes(), Modifier.size(64.dp)) { Ic(R.drawable.ic_skip_previous_fill, t(R.string.previous), Modifier.size(30.dp)) }
-                // Asosiy tugma: ijroda kvadrat, pauzada doira (expressive shakl almashinuvi)
-                FilledIconButton(
-                    { app.audio.playPause() }, IconButtonDefaults.shapes(shape = if (s.playing) RoundedSquare else CircleShape, pressedShape = MaterialShapes.Cookie9Sided.toShape()), Modifier.size(96.dp),
-                ) { if (s.buffering) LoadingIndicator(Modifier.size(48.dp), c.onPrimary) else Ic(if (s.playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, t(R.string.play), Modifier.size(44.dp)) }
-                FilledTonalIconButton({ app.audio.next() }, IconButtonDefaults.shapes(), Modifier.size(64.dp), enabled = s.index < s.count - 1 || s.repeat == Player.REPEAT_MODE_ALL) { Ic(R.drawable.ic_skip_next, t(R.string.next), Modifier.size(30.dp)) }
-                IconToggleButton(s.repeat != Player.REPEAT_MODE_OFF, { app.audio.cycleRepeat() }, shapes = IconButtonDefaults.toggleableShapes()) { Ic(if (s.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat, t(R.string.repeat), tint = if (s.repeat != Player.REPEAT_MODE_OFF) c.primary else c.onSurfaceVariant) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val sp = s.speed.toString().removeSuffix(".0"); TextButton({ app.audio.cycleSpeed() }, ButtonDefaults.shapes()) { Text(t(R.string.xx_speed, sp)) }
-                TextButton({ nav.go(uz.messa.app.ui.Route.Music) }, ButtonDefaults.shapes()) { Ic(R.drawable.ic_library_music, null, Modifier.size(18.dp)); Text(t(R.string.library), Modifier.padding(start = 6.dp)) }
-            }
-            Spacer(Modifier.height(16.dp))
         }
-    }
-    if (showQueue) ModalBottomSheet({ showQueue = false }) {
-        val st = rememberLazyListState(s.index.coerceAtLeast(0))
-        Text(t(R.string.queue), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLargeEmphasized)
-        LazyColumn(state = st, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            itemsIndexed(queue, { _, t -> t.key }) { i, t -> TrackRow(t, i, queue.size, t.key == s.key, s.playing) { app.audio.playAt(i) } }
+        }
+        if (showQueue) ModalBottomSheet({ showQueue = false }) {
+            val st = rememberLazyListState((s.index - 1).coerceAtLeast(0))
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
+                Text(t(R.string.queue), style = MaterialTheme.typography.headlineSmallEmphasized)
+                Text("${queue.size} · ${Fmt.duration(queue.sumOf { it.duration })}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+            LazyColumn(state = st, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                itemsIndexed(queue, { _, t -> t.key }) { i, t -> TrackRow(t, i, queue.size, t.key == s.key, s.playing) { a.playAt(i) } }
+            }
         }
     }
 }
 
-private val RoundedSquare = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-
-/** To'lqinli trek ustida ko'rinmas slayder: surish va bosish ishlaydi. */
+/** Muqovalar: yonga surilsa qo'shiq almashadi, pauzada muqova kichrayadi. */
 @Composable
-private fun Seek(position: Float, playing: Boolean, onSeek: (Float) -> Unit) {
+private fun Covers(s: AudioState, queue: List<Track>, a: AudioPlayer, modifier: Modifier) {
+    val list = queue.ifEmpty { listOfNotNull(s.track) }
+    val at = s.index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+    val pager = rememberPagerState(at) { list.size }
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    var swiped by remember { mutableStateOf(false) }
+    val index by rememberUpdatedState(at)
+    LaunchedEffect(dragged) { if (dragged) swiped = true }
+    LaunchedEffect(at, list.size) { if (!swiped && pager.currentPage != at) pager.animateScrollToPage(at) }
+    LaunchedEffect(pager) {
+        snapshotFlow { Triple(pager.isScrollInProgress, pager.settledPage, swiped) }.collect { (moving, page, by) -> if (!moving && by) { swiped = false; if (page != index) a.playAt(page) } }
+    }
+    val zoom by animateFloatAsState(if (s.playing || s.buffering) 1f else .86f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "cover")
+    HorizontalPager(pager, modifier, key = { list.getOrNull(it)?.key ?: it }) { i ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), Alignment.Center) {
+            val side = minOf(maxWidth, maxHeight, 420.dp)
+            Cover(list.getOrNull(i), side, androidx.compose.foundation.shape.RoundedCornerShape(36.dp), s.playing, Modifier.graphicsLayer { scaleX = zoom; scaleY = zoom })
+        }
+    }
+}
+
+/** Qo'shiqni profilga qo'shish / olib tashlash. */
+@Composable
+private fun ProfileToggle(tr: Track) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val v by ProfileMusic.version.collectAsState()
+    val on by produceState(false, tr.fileId, v) { value = ProfileMusic.isOnProfile(tr) }
+    FilledTonalIconToggleButton(on, { scope.launch { if (on) ProfileMusic.remove(ctx, tr.fileId) else ProfileMusic.add(ctx, tr) } }, shapes = IconButtonDefaults.toggleableShapes(), modifier = Modifier.padding(start = 12.dp).size(48.dp)) {
+        Ic(if (on) R.drawable.ic_check else R.drawable.ic_add, if (on) t(R.string.remove_from_profile) else t(R.string.add_to_profile))
+    }
+}
+
+/** Katta bog'langan tugmalar: bosilgani kengayadi, qo'shnilari torayadi. */
+@Composable
+private fun Controls(s: AudioState, a: AudioPlayer) {
+    val c = MaterialTheme.colorScheme
+    val round by animateDpAsState(if (s.playing) 28.dp else 44.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "play")
+    ButtonGroup({}, Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        customItem({
+            val src = remember { MutableInteractionSource() }
+            FilledTonalIconButton({ a.previous() }, IconButtonDefaults.shapes(), Modifier.weight(1f).height(88.dp).animateWidth(src), interactionSource = src) { Ic(R.drawable.ic_skip_previous_fill, t(R.string.previous), Modifier.size(34.dp)) }
+        }, {})
+        customItem({
+            val src = remember { MutableInteractionSource() }
+            FilledIconButton(
+                { a.playPause() }, IconButtonDefaults.shapes(shape = androidx.compose.foundation.shape.RoundedCornerShape(round.coerceAtLeast(0.dp)), pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                Modifier.weight(1.5f).height(88.dp).animateWidth(src), interactionSource = src,
+            ) { if (s.buffering) LoadingIndicator(Modifier.size(48.dp), c.onPrimary) else Ic(if (s.playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, t(R.string.play), Modifier.size(44.dp)) }
+        }, {})
+        customItem({
+            val src = remember { MutableInteractionSource() }
+            FilledTonalIconButton({ a.next() }, IconButtonDefaults.shapes(), Modifier.weight(1f).height(88.dp).animateWidth(src), enabled = s.shuffle || s.index < s.count - 1 || s.repeat == Player.REPEAT_MODE_ALL, interactionSource = src) { Ic(R.drawable.ic_skip_next, t(R.string.next), Modifier.size(34.dp)) }
+        }, {})
+    }
+}
+
+@Composable
+private fun Tools(s: AudioState, a: AudioPlayer, queue: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val colors = IconButtonDefaults.iconToggleButtonColors(contentColor = c.onSurfaceVariant, checkedContainerColor = c.secondaryContainer, checkedContentColor = c.onSecondaryContainer)
+    androidx.compose.material3.Surface(Modifier.fillMaxWidth(), shape = CircleShape, color = c.surfaceContainerHigh.copy(alpha = .8f)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            IconToggleButton(s.shuffle, { a.toggleShuffle() }, shapes = IconButtonDefaults.toggleableShapes(), colors = colors) { Ic(R.drawable.ic_shuffle, t(R.string.shuffle)) }
+            IconToggleButton(s.repeat != Player.REPEAT_MODE_OFF, { a.cycleRepeat() }, shapes = IconButtonDefaults.toggleableShapes(), colors = colors) { Ic(if (s.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat, t(R.string.repeat)) }
+            val sp = s.speed.toString().removeSuffix(".0")
+            val label = t(R.string.xx_speed, sp)
+            IconToggleButton(s.speed != 1f, { a.cycleSpeed() }, shapes = IconButtonDefaults.toggleableShapes(), modifier = Modifier.semantics { contentDescription = label }, colors = colors) { Text("$sp×", style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1, softWrap = false) }
+            IcButton(R.drawable.ic_queue_music, t(R.string.queue), tint = c.onSurfaceVariant, onClick = queue)
+        }
+    }
+}
+
+/** To'lqinli trek ustida ko'rinmas slayder; surilayotganda vaqt ham siljiydi, o'ngda qolgan vaqt. */
+@Composable
+private fun Seek(s: AudioState, onSeek: (Float) -> Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
-    val v = drag ?: position
-    Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) {
-        LinearWavyProgressIndicator({ v }, Modifier.fillMaxWidth().height(14.dp), amplitude = { if (playing && drag == null) 1f else 0f }, wavelength = 36.dp)
+    val v = drag ?: s.position
+    val amp by animateFloatAsState(if (s.playing && drag == null) 1f else 0f, label = "wave")
+    Box(Modifier.fillMaxWidth().height(40.dp), Alignment.Center) {
+        LinearWavyProgressIndicator({ v }, Modifier.fillMaxWidth().height(14.dp), amplitude = { amp }, wavelength = 36.dp)
         Slider(
             v, { drag = it }, Modifier.fillMaxWidth(), onValueChangeFinished = { drag?.let(onSeek); drag = null },
             colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
         )
+    }
+    val sec = drag?.let { (it * s.durationSec).toInt() } ?: s.positionSec
+    Row(Modifier.fillMaxWidth()) {
+        Text(Fmt.duration(sec), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("-" + Fmt.duration((s.durationSec - sec).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

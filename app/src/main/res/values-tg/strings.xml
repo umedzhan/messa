@@ -1062,4 +1062,6 @@
     <string name="my_stories_empty">Ҳикояҳои дар профил нигоҳдошта ин ҷо намоён мешаванд.</string>
     <string name="my_archive_empty">Ҳикояҳои шумо пас аз 24 соат ба ин ҷо мегузаранд. Онҳоро танҳо шумо мебинед.</string>
     <string name="profile_music_add">Илова кардани мусиқӣ ба профил</string>
+    <string name="songs_n">%1$s суруд</string>
+    <string name="views_n">%1$s маротиба дида шуд</string>
 </resources>

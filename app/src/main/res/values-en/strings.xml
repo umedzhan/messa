@@ -1062,4 +1062,6 @@
     <string name="my_stories_empty">Stories you keep on your profile appear here.</string>
     <string name="my_archive_empty">Your stories move here after 24 hours. Only you can see them.</string>
     <string name="profile_music_add">Add music to your profile</string>
+    <string name="songs_n">%1$s songs</string>
+    <string name="views_n">%1$s views</string>
 </resources>

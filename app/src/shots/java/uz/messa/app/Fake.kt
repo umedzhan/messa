@@ -62,6 +62,8 @@ object Fake {
         chat(3, TdApi.ChatTypePrivate(3), "Sardor", msg(3, 905, 3, text("Rasmlar juda zo'r chiqibdi 🔥"), 88000), 1)
         chat(6, TdApi.ChatTypePrivate(6), "Kamola", msg(6, 906, 6, text("Tug'ilgan kuning bilan!"), 180000))
         chat(7, TdApi.ChatTypeBasicGroup(7), "Sinfdoshlar 2014", msg(7, 907, 4, text("Yig'ilish shanba kuni"), 260000), muted = true)
+        user(8, "Ob-havo Bot", false, "obhavo_bot"); emit(TdApi.UpdateUser(app.store.users[8L]!!.apply { type = TdApi.UserTypeBot() }))
+        chat(8, TdApi.ChatTypePrivate(8), "Ob-havo Bot", msg(8, 908, 8, text("Bugun havo ochiq"), 1800))
         listOf(2L to 0, 5L to 0, 3L to 9, 6L to 9).forEachIndexed { i, (id, read) -> emit(TdApi.UpdateChatActiveStories(TdApi.ChatActiveStories().apply { chatId = id; list = TdApi.StoryListMain(); order = 100L - i; maxReadStoryId = read; stories = arrayOf(TdApi.StoryInfo().apply { storyId = 1; date = now - 100 }) })) }
     }
 
@@ -73,9 +75,15 @@ object Fake {
             is TdApi.GetUserFullInfo -> TdApi.UserFullInfo().apply { bio = TdApi.FormattedText("Dizayner. Choy, kitob va uzoq sayrlar", emptyArray()); birthdate = TdApi.Birthdate(5, 3, 2000) }
             is TdApi.GetUserProfileAudios -> TdApi.Audios(5, arrayOf(audio(1, "Yomg'ir", "Shahzoda"), audio(2, "Sog'inch", "Ulug'bek"), audio(3, "Night Drive", "Aurora"), audio(4, "Bahor", "Sevara"), audio(5, "Yo'l", "Botir")))
             is TdApi.GetChatPostedToChatPageStories -> TdApi.Stories(24, Array(24) { story(it + 1) }, intArrayOf())
+            is TdApi.GetStory -> story(f.storyId).apply { content = TdApi.StoryContentPhoto(TdApi.Photo(false, null, emptyArray())); canGetInteractions = true; interactionInfo = TdApi.StoryInteractionInfo(42, 0, 3, longArrayOf(2, 4, 5)) }
+            is TdApi.GetStoryInteractions -> TdApi.StoryInteractions(5, 0, 3, Array(5) { i -> TdApi.StoryInteraction(TdApi.MessageSenderUser(i + 2L), now - 700 * (i + 1), null, TdApi.StoryInteractionTypeView(listOf("❤", "🔥", "❤").getOrNull(i)?.let { TdApi.ReactionTypeEmoji(it) })) }, "")
             else -> null
         } }
     }
+
+    fun tracks() = (app.td.stub!!(TdApi.GetUserProfileAudios()) as TdApi.Audios).audios.map { uz.messa.app.ui.media.Track.of(it, "t") }
+    fun buttons(s: String) = TdApi.ReplyMarkupInlineKeyboard().apply { rows = arrayOf(arrayOf(TdApi.InlineKeyboardButton().apply { text = s; type = TdApi.InlineKeyboardButtonTypeCallback(ByteArray(0)) })) }
+    fun reaction(e: String, n: Int) = react(e to n)
 
     fun profileColor() {
         val c = TdApi.ProfileAccentColors(intArrayOf(0x3E6B8F), intArrayOf(0x2F5D86, 0x4F8F8B), intArrayOf(0x3E6B8F, 0x4F8F8B))
@@ -86,6 +94,13 @@ object Fake {
     private fun reply(chat: Long, id: Long, q: String, who: TdApi.MessageOrigin?) = TdApi.MessageReplyToMessage().apply { chatId = chat; messageId = id; origin = who; content = text(q); pollOptionId = "" }
     private fun react(vararg r: Pair<String, Int>, mine: Int = 0) = TdApi.MessageInteractionInfo().apply {
         reactions = TdApi.MessageReactions().apply { reactions = r.mapIndexed { i, (e, n) -> TdApi.MessageReaction().apply { type = TdApi.ReactionTypeEmoji(e); totalCount = n; isChosen = i == mine; recentSenderIds = emptyArray() } }.toTypedArray(); paidReactors = emptyArray() }
+    }
+
+    fun long(c: Long) {
+        val s = "Menga ranglar juda yoqdi. Faqat tugmalar orasidagi masofani biroz kengaytirsak, o'qish ancha osonroq bo'lardi deb o'ylayman."
+        val other = if (c == CHANNEL) CHANNEL else if (c == GROUP) 3L else 2L
+        emit(TdApi.UpdateNewMessage(msg(c, 50, other, text(s), 500) { interactionInfo = react("👍" to 12, "🔥" to 4); replyMarkup = buttons("Batafsil") }))
+        emit(TdApi.UpdateNewMessage(msg(c, 51, if (c == CHANNEL) CHANNEL else ME, text(s), 300)))
     }
 
     fun history(c: Long) {

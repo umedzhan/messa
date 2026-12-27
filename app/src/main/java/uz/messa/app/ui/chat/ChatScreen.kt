@@ -233,7 +233,7 @@ fun ChatScreen(route: Route.Chat) {
                 else -> LazyColumn(Modifier.fillMaxSize(), list, reverseLayout = true, contentPadding = PaddingValues(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 8.dp)) {
                     model.pending?.let { u ->
                         item("pending") {
-                            Surface(Modifier.padding(10.dp).widthIn(max = 340.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Surface(Modifier.padding(start = 10.dp, end = 44.dp, top = 10.dp, bottom = 10.dp).widthIn(max = 340.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                 Column(Modifier.padding(vertical = 8.dp)) {
                                     when (val pc = u.content) {
                                         is TdApi.MessageRichMessage -> pc.message.blocks.forEach { Block(it, RichActions(actions.link) {}, MaterialTheme.colorScheme.onSurface, 0) }
@@ -547,6 +547,8 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
     val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     fun toggle() { model.selected = if (selected) model.selected - ids.toSet() else model.selected + ids }
     val bareMsg = bare(m.content) && item.msgs.size == 1
+    // Uzun xabar ham kimniki ekani bilinib tursin: qarama-qarshi chetda kattaroq joy qoladi (avatarli guruhda kamroq)
+    val far = if (group && !mine) 28.dp else 44.dp
 
     Row(
         Modifier.fillMaxWidth().background(if (selected) c.primary.copy(alpha = .12f) else c.tertiary.copy(alpha = flash.coerceIn(0f, 1f)))
@@ -571,7 +573,7 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                     }
                 }
             }
-            .padding(start = 10.dp, end = 10.dp, top = if (item.first) 6.dp else 1.5.dp, bottom = 1.5.dp).offset { IntOffset(offset.value.roundToInt(), 0) }.scale(pickScale),
+            .padding(start = if (mine) far else 10.dp, end = if (mine || compact) 10.dp else far, top = if (item.first) 6.dp else 1.5.dp, bottom = 1.5.dp).offset { IntOffset(offset.value.roundToInt(), 0) }.scale(pickScale),
         if (mine) Arrangement.End else Arrangement.Start, if (compact) Alignment.Top else Alignment.Bottom,
     ) {
         if (compact) {
@@ -608,7 +610,7 @@ private fun MessageRow(item: ChatItem.Bubble, model: ChatModel, chat: TdApi.Chat
                         if (m.viaBotUserId != 0L) { val bot = store.users[m.viaBotUserId]?.usernames?.activeUsernames?.firstOrNull().orEmpty(); Text(t(R.string.via_x, bot), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.primary) }
                         if (m.replyTo != null) ReplyView(m, a, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                         ContentView(item.msgs, a, if (compact) c.onSurface else fg)
-                        ReactionsRow(m, a, Modifier.padding(horizontal = 8.dp).padding(top = 6.dp))
+                        ReactionsRow(item.msgs.firstOrNull { !it.m.interactionInfo?.reactions?.reactions.isNullOrEmpty() }?.m ?: m, a, Modifier.padding(horizontal = 8.dp).padding(top = 6.dp))
                     }
                 } }
                 if (model.menuFor == m.id) MessageMenu(m, item.msgs, model, a) { askDelete(ids) }

@@ -309,10 +309,12 @@ fun MyQrSheet(close: () -> Unit) {
             // Skaner yaxshi o'qishi uchun: tungi rejimda ham och fon, to'q kod
             Surface(shape = MaterialTheme.shapes.extraLarge, color = c.primaryFixed, contentColor = c.onPrimaryFixed) {
                 Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    UserAvatar(me, 64.dp, shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided, false))
-                    Text(me?.name().orEmpty(), Modifier.padding(top = 8.dp, bottom = 16.dp), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    QrCode(link, Modifier.size(220.dp), c.onPrimaryFixed)
-                    if (name != null) Text("@$name", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMediumEmphasized)
+                    Box(contentAlignment = Alignment.Center) {
+                        QrCode(link, Modifier.size(248.dp), c.onPrimaryFixed, hole = .27f)
+                        UserAvatar(me, 58.dp, shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided, false))
+                    }
+                    Text(me?.name().orEmpty(), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (name != null) Text("@$name", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = c.onPrimaryFixedVariant)
                 }
             }
             Text(t(R.string.qr_about), Modifier.padding(vertical = 16.dp), color = c.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)

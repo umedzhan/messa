@@ -1,5 +1,6 @@
 package uz.messa.app.ui.news
 
+import uz.messa.app.ui.chat.fresh
 import uz.messa.app.ui.common.mediaSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -126,6 +127,13 @@ class Feed(private val sources: suspend () -> List<Long>) {
         }
     }
 
+    /** Reaksiya, ko'rishlar va tahrirlar lentada ham darhol ko'rinadi. */
+    fun patch(chatId: Long, id: Long, f: (TdApi.Message) -> Unit) {
+        val l = posts.value ?: return
+        val i = l.indexOfFirst { p -> p.m.chatId == chatId && p.msgs.any { it.id == id } }
+        if (i >= 0) posts.value = l.toMutableList().also { it[i] = Post(it[i].msgs.map { m -> if (m.id == id) m.fresh().also(f) else m }) }
+    }
+
     fun more(scope: kotlinx.coroutines.CoroutineScope) {
         if (loading.value || done) return
         loading.value = true
@@ -181,6 +189,19 @@ class NewsModel : ViewModel() {
     val following = Feed { followed() }
     val found = MutableStateFlow<List<Post>?>(null)
     private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            td.updates.collect { u ->
+                when (u) {
+                    is TdApi.UpdateMessageInteractionInfo -> patch(u.chatId, u.messageId) { it.interactionInfo = u.interactionInfo }
+                    is TdApi.UpdateMessageContent -> patch(u.chatId, u.messageId) { it.content = u.newContent }
+                }
+            }
+        }
+    }
+
+    private fun patch(chatId: Long, id: Long, f: (TdApi.Message) -> Unit) { forYou.patch(chatId, id, f); following.patch(chatId, id, f) }
 
     fun feed(tab: Int) = if (tab == 0) forYou else following
     fun more(tab: Int) = feed(tab).more(viewModelScope)
@@ -288,7 +309,7 @@ private fun PostCard(post: Post, onLink: (uz.messa.app.ui.common.Link) -> Unit, 
             }
             else if (!hasMedia(m.content)) Text(store.preview(m.content), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = cs.onSurfaceVariant)
             Media(post)
-            Footer(m)
+            Footer(post.msgs.firstOrNull { !it.interactionInfo?.reactions?.reactions.isNullOrEmpty() } ?: m)
         }
     }
 }

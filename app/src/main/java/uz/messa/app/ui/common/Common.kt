@@ -7,7 +7,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
@@ -140,12 +143,18 @@ fun TdImage(
     }
 }
 
-/** Shaxsiy chatlar doira; guruhlar, kanallar va botlar Material shakllarida. */
+/** Profil sahifalari va tepadagi hikoyalar qatorida hammaning rasmi shu bitta gul shaklida. */
+val Flower: RoundedPolygon get() = MaterialShapes.Cookie9Sided
+
+private fun isBot(u: TdApi.User?) = u?.type is TdApi.UserTypeBot
+
+/** Ro'yxatlarda shakl turini bildiradi: odamlar doira; botlar, guruhlar va kanallar Material shakllarida. */
 @Composable
 fun avatarShape(chat: TdApi.Chat?): Shape = when (val t = chat?.type) {
     is TdApi.ChatTypeBasicGroup -> MaterialShapes.Cookie9Sided.toShape()
     is TdApi.ChatTypeSupergroup -> if (t.isChannel) MaterialShapes.Cookie12Sided.toShape()
     else if (MessaApp.instance.store.supergroups[t.supergroupId]?.isForum == true) MaterialShapes.Cookie4Sided.toShape() else MaterialShapes.Cookie9Sided.toShape()
+    is TdApi.ChatTypePrivate -> if (isBot(MessaApp.instance.store.users[t.userId])) MaterialShapes.Cookie6Sided.toShape() else CircleShape
     else -> CircleShape
 }
 
@@ -165,13 +174,13 @@ fun initials(title: String): String = title.trim().split(' ').filter { it.isNotE
     .joinToString("") { String(Character.toChars(it.codePointAt(0))) }.uppercase()
 
 @Composable
-fun ChatAvatar(chat: TdApi.Chat?, size: Dp, modifier: Modifier = Modifier, selected: Boolean = false, online: Boolean = false) {
+fun ChatAvatar(chat: TdApi.Chat?, size: Dp, modifier: Modifier = Modifier, selected: Boolean = false, online: Boolean = false, shape: Shape? = null) {
     val store = MessaApp.instance.store
     val self = chat != null && store.isSelf(chat)
     Box(modifier.size(size)) {
-        val shape = if (selected) MaterialShapes.Cookie4Sided.toShape() else avatarShape(chat)
+        val form = if (selected) MaterialShapes.Cookie4Sided.toShape() else shape ?: avatarShape(chat)
         AvatarImage(
-            if (self) null else chat?.photo?.small, if (self) null else chat?.photo?.minithumbnail, chat?.title.orEmpty(), chat?.id ?: 0, size, shape,
+            if (self) null else chat?.photo?.small, if (self) null else chat?.photo?.minithumbnail, chat?.title.orEmpty(), chat?.id ?: 0, size, form,
             icon = if (selected) R.drawable.ic_check else if (self) R.drawable.ic_bookmark_fill else null,
         )
         if (online && !selected) OnlineDot(size, Modifier.align(Alignment.BottomEnd))
@@ -213,7 +222,7 @@ fun searchColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors
 )
 
 @Composable
-fun UserAvatar(user: TdApi.User?, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) =
+fun UserAvatar(user: TdApi.User?, size: Dp, modifier: Modifier = Modifier, shape: Shape = if (isBot(user)) MaterialShapes.Cookie6Sided.toShape() else CircleShape) =
     AvatarImage(user?.profilePhoto?.small, user?.profilePhoto?.minithumbnail, listOfNotNull(user?.firstName, user?.lastName).joinToString(" "), user?.id ?: 0, size, shape, modifier)
 
 @Composable
@@ -231,7 +240,13 @@ fun SenderAvatar(sender: TdApi.MessageSender?, size: Dp, modifier: Modifier = Mo
 fun StoryRing(unread: Boolean, shape: Shape = CircleShape, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
-        modifier.border(if (unread) 3.dp else 1.5.dp, if (unread) c.primary else c.outlineVariant, shape).padding(5.dp),
+        // Modifier.border gulsimon shaklda chetida iz qoldiradi, shuning uchun kontur o'zimiz chiziladi
+        modifier.drawWithCache {
+            val w = (if (unread) 3.dp else 1.5.dp).toPx()
+            val line = shape.createOutline(Size(size.width - w, size.height - w), layoutDirection, this)
+            val color = if (unread) c.primary else c.outlineVariant
+            onDrawBehind { translate(w / 2, w / 2) { drawOutline(line, color, style = Stroke(w)) } }
+        }.padding(5.5.dp),
         Alignment.Center, content = content,
     )
 }
