@@ -398,7 +398,7 @@ fun EditProfileScreen() {
         SegmentedGroup(listOf(Row3(t(R.string.log_out), icon = R.drawable.ic_logout, danger = true) { out = true }))
     }
     if (out) LogOutDialog { out = false }
-    if (birthDialog) uz.messa.app.ui.profile.BirthdateDialog(shownBirth, { birthDialog = false }) { birth = it; birthChanged = true; birthDialog = false }
+    if (birthDialog) uz.messa.app.ui.common.BirthdateSheet(shownBirth, { birthDialog = false }) { birth = it; birthChanged = true; birthDialog = false }
 }
 
 @Composable

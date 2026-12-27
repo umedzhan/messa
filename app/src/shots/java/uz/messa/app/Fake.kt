@@ -1,5 +1,12 @@
 package uz.messa.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.ui.graphics.asImageBitmap
 import org.drinkless.tdlib.TdApi
 import uz.messa.app.td.Td
 
@@ -81,10 +88,118 @@ object Fake {
         } }
     }
 
+    /** Galereya, xarita va joylashuv: hammasi shu yerda chizilgan soxta ma'lumot. */
+    fun gallery() {
+        val hues = listOf(20f, 200f, 130f, 280f, 45f, 340f, 170f, 230f)
+        uz.messa.app.ui.attach.MediaLib.fake = List(40) { i ->
+            val b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            Canvas(b).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 200f, 200f, Color.HSVToColor(floatArrayOf(hues[i % 8], .5f, .9f)), Color.HSVToColor(floatArrayOf(hues[(i + 3) % 8], .7f, .5f)), Shader.TileMode.CLAMP) })
+            uz.messa.app.ui.attach.MediaItem(android.net.Uri.parse("content://fake/$i"), i % 5 == 3, 14 + i, if (i % 3 == 0) "Camera" else "Telegram") to b.asImageBitmap()
+        }
+    }
+
+    /** Kanal lentasi; [reload] har safar tarix boshidan so'ralganda chaqiriladi. */
+    fun feed(reload: () -> Unit) {
+        app.td.stub = { f -> if (f is TdApi.GetChatHistory) {
+            if (f.fromMessageId == 0L) reload()
+            TdApi.Messages(12, if (f.fromMessageId == 0L) Array(12) { i -> msg(f.chatId, 5000L - i, f.chatId, text("Yangilik ${i + 1}. Ertaga poytaxtda havo ochiq bo'ladi, harorat 14 darajagacha ko'tariladi."), 600 * (i + 1)) { interactionInfo = react("👍" to 12) } } else emptyArray())
+        } else null }
+    }
+
+    fun places() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val lm = app.getSystemService(android.location.LocationManager::class.java)
+        org.robolectric.Shadows.shadowOf(lm).apply { setProviderEnabled("gps", true); setLastKnownLocation("gps", android.location.Location("gps").apply { latitude = 41.3111; longitude = 69.2797; accuracy = 12f; time = System.currentTimeMillis() }) }
+        val old = app.td.stub
+        app.td.stub = { f -> when (f) {
+            is TdApi.GetMapThumbnailFile -> {
+                val b = Bitmap.createBitmap(f.width * 2, f.height * 2, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFFF2EFE9.toInt())
+                val road = Paint().apply { color = Color.WHITE; strokeWidth = 22f }; val park = Paint().apply { color = 0xFFC8E6B8.toInt() }
+                c.drawRect(60f, 60f, 300f, 260f, park); for (i in 0..8) { c.drawLine(i * 170f, 0f, i * 170f + 60, b.height.toFloat(), road); c.drawLine(0f, i * 150f, b.width.toFloat(), i * 150f - 40, road) }
+                val out = java.io.File(app.cacheDir, "map${f.width}x${f.height}.png"); out.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                TdApi.File(900, 1, 1, TdApi.LocalFile(out.path, true, false, false, true, 0, 1, 1), TdApi.RemoteFile("m", "m", false, true, 1))
+            }
+            is TdApi.SearchPublicChat -> TdApi.Chat().apply { id = 99; type = TdApi.ChatTypePrivate(99) }
+            is TdApi.GetInlineQueryResults -> TdApi.InlineQueryResults().apply { results = listOf("Amir Temur xiyoboni" to "Markaz", "Choyxona" to "Navoiy ko'chasi, 12", "Kitob dunyosi" to "Buyuk Turon, 4").map { (n, a) -> TdApi.InlineQueryResultVenue(n, TdApi.Venue(f.userLocation, n, a, "foursquare", n, ""), null) }.toTypedArray() }
+            else -> old?.invoke(f)
+        } }
+    }
+
+    fun place(c: Long) = emit(TdApi.UpdateNewMessage(msg(c, 60, 2, TdApi.MessageVenue(TdApi.Venue(TdApi.Location(41.3111, 69.2797, 0.0), "Amir Temur xiyoboni", "Toshkent, markaz", "foursquare", "1", "")), 100)))
+
+    /** Soxta stiker: rangli yulduz yoki gul (tarmoqsiz chiziladi). */
+    private fun sticker(id: Int, color: Int, points: Int = 5): TdApi.Sticker {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val path = android.graphics.Path()
+        for (i in 0 until points * 2) { val r = if (i % 2 == 0) 118f else 60f; val a = Math.PI * i / points - Math.PI / 2; val x = 128 + r * Math.cos(a).toFloat(); val y = 128 + r * Math.sin(a).toFloat(); if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        path.close()
+        Canvas(b).apply { drawPath(path, Paint().apply { this.color = color; isAntiAlias = true }); drawCircle(128f, 128f, 26f, Paint().apply { this.color = 0x66FFFFFF; isAntiAlias = true }) }
+        val f = java.io.File(app.cacheDir, "st$id.png"); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return TdApi.Sticker(id.toLong(), 0, 256, 256, "⭐", TdApi.StickerFormatWebp(), TdApi.StickerFullTypeRegular(), null, TdApi.File(7000 + id, 1, 1, TdApi.LocalFile(f.path, true, false, false, true, 0, 1, 1), TdApi.RemoteFile("s$id", "s$id", false, true, 1)))
+    }
+    private val COLORS = intArrayOf(0xFFE4572E.toInt(), 0xFF2E86AB.toInt(), 0xFFF2B134.toInt(), 0xFF6A4C93.toInt(), 0xFF3BB273.toInt(), 0xFFD81E5B.toInt())
+    private fun gift(i: Int, limited: Boolean = false, left: Int = 40, f: TdApi.Gift.() -> Unit = {}) = TdApi.Gift().apply {
+        id = 100L + i; sticker = sticker(i, COLORS[i % 6], 4 + i % 5); starCount = longArrayOf(15, 25, 50, 100, 500, 1000)[i % 6]; if (limited) { overallLimits = TdApi.GiftPurchaseLimits(5000, left); upgradeStarCount = 250 }; f()
+    }
+    private fun rarity(n: Int) = TdApi.UpgradedGiftAttributeRarityPerMille(n)
+    private fun drop(i: Int) = TdApi.UpgradedGiftBackdrop(i, listOf("Feruza", "Tun", "Anor")[i % 3], listOf(TdApi.UpgradedGiftBackdropColors(0x5CB8B2, 0x1F6F78, 0x0B3C40, 0xC5F0EC), TdApi.UpgradedGiftBackdropColors(0x6C7BD9, 0x2B2D6E, 0x14153F, 0xCDD2FF), TdApi.UpgradedGiftBackdropColors(0xE0705F, 0x8C2338, 0x4A0E1C, 0xFFD9D2))[i % 3], rarity(12))
+    fun nft() = TdApi.UpgradedGift().apply {
+        id = 9; title = "Yulduzli gul"; name = "StarFlower-1204"; number = 1204; totalUpgradedCount = 3120; maxUpgradedCount = 5000; ownerId = TdApi.MessageSenderUser(ME); ownerName = ""; ownerAddress = ""
+        model = TdApi.UpgradedGiftModel("Lola", sticker(50, 0xFFF2B134.toInt(), 8), rarity(5), false); symbol = TdApi.UpgradedGiftSymbol("Barg", sticker(51, Color.WHITE, 4), rarity(8)); backdrop = drop(0)
+        originalDetails = TdApi.UpgradedGiftOriginalDetails(TdApi.MessageSenderUser(2), TdApi.MessageSenderUser(ME), TdApi.FormattedText("Bayram bilan!", emptyArray()), now - 900000); valueCurrency = "USD"; valueAmount = 1450
+    }
+    private fun received(i: Int, g: TdApi.SentGift, f: TdApi.ReceivedGift.() -> Unit = {}) = TdApi.ReceivedGift().apply { receivedGiftId = "g$i"; senderId = TdApi.MessageSenderUser(2); text = TdApi.FormattedText(if (i == 1) "Tug'ilgan kuning bilan! Hamisha shunday quvnoq bo'l" else "", emptyArray()); isSaved = true; date = now - i * 90000; gift = g; prepaidUpgradeHash = ""; collectionIds = IntArray(0); f() }
+
+    /** Sovg'alar, do'kon va Premium: hech narsa haqiqatan yuborilmaydi, [sent] ga yoziladi. */
+    val sent = ArrayList<TdApi.Function<*>>()
+    fun gifts(stars: Long = 1200) {
+        sent.clear()
+        emit(TdApi.UpdateOwnedStarCount(TdApi.StarAmount(stars, 0)))
+        app.td.stub = { f -> when (f) {
+            is TdApi.GetReceivedGifts -> TdApi.ReceivedGifts(3, arrayOf(
+                received(1, TdApi.SentGiftRegular(gift(1, true))) { canBeUpgraded = true; sellStarCount = 20 }, received(2, TdApi.SentGiftUpgraded(nft())) { canBeTransferred = true; transferStarCount = 25 }, received(3, TdApi.SentGiftRegular(gift(3)))), true, "")
+            is TdApi.GetAvailableGifts -> TdApi.AvailableGifts(Array(14) { i -> TdApi.AvailableGift(gift(i, i % 4 == 1, if (i == 5) 0 else 40) { isPremium = i == 9; isForBirthday = i == 2 }, 0, 0, "") })
+            is TdApi.GetPremiumGiftPaymentOptions -> TdApi.PremiumGiftPaymentOptions(arrayOf(3 to 1000L, 6 to 1500L, 12 to 2500L).mapIndexed { i, (m, st) -> TdApi.PremiumGiftPaymentOption("USD", 1199L * m / 3, st, i * 12, m, "", sticker(60 + i, Color.WHITE, 5)) }.toTypedArray())
+            is TdApi.GetGiftUpgradePreview -> TdApi.GiftUpgradePreview(Array(4) { TdApi.UpgradedGiftModel(listOf("Lola", "Atirgul", "Nargis", "Binafsha")[it], sticker(70 + it, COLORS[it], 6 + it), rarity(10), false) }, Array(2) { TdApi.UpgradedGiftSymbol(listOf("Barg", "Yulduz")[it], sticker(80 + it, Color.WHITE, 4 + it), rarity(10)) }, Array(3) { drop(it) }, arrayOf(TdApi.GiftUpgradePrice(0, 250)), emptyArray())
+            is TdApi.UpgradeGift -> { sent += f; TdApi.UpgradeGiftResult(nft(), "g1", true, true, 25, 0, 0, 0, 0) }
+            is TdApi.SendGift, is TdApi.GiftPremiumWithStars, is TdApi.SendMessage -> { sent += f; TdApi.Ok() }
+            is TdApi.GetPremiumState -> TdApi.PremiumState(TdApi.FormattedText("", emptyArray()), arrayOf(1 to 499L, 12 to 3599L).map { (m, a) -> TdApi.PremiumStatePaymentOption(TdApi.PremiumPaymentOption("USD", a, if (m == 12) 40 else 0, m, "", null), false, false, "") }.toTypedArray(), emptyArray(), emptyArray())
+            is TdApi.GetPremiumFeatures -> TdApi.PremiumFeatures(arrayOf(TdApi.PremiumFeatureIncreasedLimits(), TdApi.PremiumFeatureUpgradedStories(), TdApi.PremiumFeatureIncreasedUploadFileSize(), TdApi.PremiumFeatureImprovedDownloadSpeed(), TdApi.PremiumFeatureVoiceRecognition(), TdApi.PremiumFeatureDisabledAds(), TdApi.PremiumFeatureAppIcons(), TdApi.PremiumFeatureRichMessages()), arrayOf(TdApi.PremiumLimit(TdApi.PremiumLimitTypeSupergroupCount(), 500, 1000), TdApi.PremiumLimit(TdApi.PremiumLimitTypePinnedChatCount(), 5, 10)), null)
+            else -> null
+        } }
+    }
+    fun giftMessages(c: Long) {
+        emit(TdApi.UpdateNewMessage(msg(c, 70, 2, TdApi.MessageGift().apply { gift = gift(1, true); receivedGiftId = "g1"; text = TdApi.FormattedText("Bayram muborak!", emptyArray()); canBeUpgraded = true; upgradedReceivedGiftId = ""; prepaidUpgradeHash = "" }, 200)))
+        emit(TdApi.UpdateNewMessage(msg(c, 71, 2, TdApi.MessageUpgradedGift().apply { gift = nft(); receivedGiftId = "g2"; text = TdApi.FormattedText("", emptyArray()); canBeTransferred = true }, 100)))
+    }
+    const val ABOUT = "Poytaxt va viloyatlardagi eng muhim voqealar, ob-havo va tadbirlar. Har kuni ertalab soat 8 da qisqa xulosa.\n\nReklama: @yangiliklar_reklama\nSayt: example.com\n\nMualliflar jamoasi har bir xabarni ikki manbadan tekshiradi. Xato ko'rsangiz, yozib yuboring, albatta tuzatamiz."
+    fun about() { app.td.stub = { f -> when (f) {
+        is TdApi.GetSupergroupFullInfo -> TdApi.SupergroupFullInfo().apply { description = ABOUT; canSendGift = true }
+        is TdApi.GetTextEntities -> TdApi.TextEntities(arrayOf(TdApi.TextEntity(ABOUT.indexOf("@"), 20, TdApi.TextEntityTypeMention()), TdApi.TextEntity(ABOUT.indexOf("example.com"), 11, TdApi.TextEntityTypeUrl())))
+        else -> null
+    } } }
+
+    fun photo(w: Int, h: Int): String {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFFFF9E6B.toInt(), 0xFF3B5BA5.toInt(), Shader.TileMode.CLAMP) }); drawCircle(w * .7f, h * .35f, h * .14f, Paint().apply { color = 0xFFFFF1C2.toInt() }) }
+        return java.io.File(app.cacheDir, "p$w.jpg").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) } }.path
+    }
+
     fun tracks() = (app.td.stub!!(TdApi.GetUserProfileAudios()) as TdApi.Audios).audios.map { uz.messa.app.ui.media.Track.of(it, "t") }
     fun buttons(s: String) = TdApi.ReplyMarkupInlineKeyboard().apply { rows = arrayOf(arrayOf(TdApi.InlineKeyboardButton().apply { text = s; type = TdApi.InlineKeyboardButtonTypeCallback(ByteArray(0)) })) }
     fun reaction(e: String, n: Int) = react(e to n)
 
+    private fun custom(id: Int, color: Int, points: Int, repaint: Boolean) { uz.messa.app.ui.emoji.CustomEmojis.cache[id.toLong()] = sticker(id, color, points).apply { fullType = TdApi.StickerFullTypeCustomEmoji(id.toLong(), repaint) } }
+    /** Profil rangi ustiga: ism uchun boshqa NFT ranglari (fonga ta'sir qilmasligi kerak) va status. */
+    fun status(nft: Boolean, expired: Boolean = false) {
+        custom(301, Color.WHITE, 4, true); custom(302, 0xFFF2B134.toInt(), 8, false); custom(303, Color.WHITE, 5, true)
+        profileColor()
+        val type = if (nft) TdApi.EmojiStatusTypeUpgradedGift(9, "Yulduzli gul", "StarFlower-1204", 302, 301, drop(1).colors) else TdApi.EmojiStatusTypeCustomEmoji(303)
+        val st = TdApi.EmojiStatus(type, if (expired) now - 60 else 0)
+        val g = TdApi.UpgradedGiftColors(5, 302, 301, 0xD81E5B, intArrayOf(0xD81E5B), 0xD81E5B, intArrayOf(0xD81E5B))
+        emit(TdApi.UpdateUser(app.store.me!!.apply { profileBackgroundCustomEmojiId = 301; upgradedGiftColors = g; emojiStatus = st }))
+        emit(TdApi.UpdateChatAccentColors(CHANNEL, 0, 0, g, 3, 301)); emit(TdApi.UpdateChatEmojiStatus(CHANNEL, st))
+    }
     fun profileColor() {
         val c = TdApi.ProfileAccentColors(intArrayOf(0x3E6B8F), intArrayOf(0x2F5D86, 0x4F8F8B), intArrayOf(0x3E6B8F, 0x4F8F8B))
         emit(TdApi.UpdateProfileAccentColors(arrayOf(TdApi.ProfileAccentColor(3, c, c, 0, 0)), intArrayOf(3)))

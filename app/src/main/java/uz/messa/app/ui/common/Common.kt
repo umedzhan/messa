@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -198,7 +202,7 @@ fun BigTitle(text: String) = Text(text, fontWeight = androidx.compose.ui.text.fo
 
 /** Pastki panel bo'limlari sarlavhasi: Chatlar bilan bir xil balandlik va shrift, tepada bo'sh joy qoldirmaydi. */
 @Composable
-fun TabTopBar(title: String, sb: androidx.compose.material3.TopAppBarScrollBehavior, subtitle: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) =
+fun TabTopBar(title: String, sb: androidx.compose.material3.TopAppBarScrollBehavior?, subtitle: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) =
     androidx.compose.material3.TopAppBar(
         {
             Column {
@@ -297,12 +301,31 @@ fun hueColors(h: Hue): Pair<Color, Color> {
     }
 }
 
+/**
+ * Pastdan chiqadigan varaq. Material varag'i status bar joyini surilishga qarab qisqartiradi: baland varaqning bo'yi
+ * barmoq ostida o'zgarib, u qaltiraydi. Bu yerda joy oldindan ajratiladi va surilganda o'zgarmaydi.
+ */
+@Composable
+fun ModalBottomSheet(
+    onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
+    sheetState: androidx.compose.material3.SheetState = androidx.compose.material3.rememberModalBottomSheetState(),
+    sheetGesturesEnabled: Boolean = true, dragHandle: @Composable (() -> Unit)? = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
+    contentWindowInsets: @Composable () -> androidx.compose.foundation.layout.WindowInsets = { androidx.compose.material3.BottomSheetDefaults.modalWindowInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom) },
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val top = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest, Modifier.padding(top = top).then(modifier), sheetState,
+        sheetGesturesEnabled = sheetGesturesEnabled, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets, content = content,
+    )
+}
+
 /** Bitta variantni tanlash varag'i: bosilishi bilan tanlanadi va yopiladi. */
 @Composable
 fun ChoiceSheet(title: String, options: List<String>, selected: Int, close: () -> Unit, note: String? = null, pick: (Int) -> Unit) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(true)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    androidx.compose.material3.ModalBottomSheet(close, sheetState = state) {
+    ModalBottomSheet(close, sheetState = state) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             Text(title, Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (note == null) 14.dp else 4.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
             if (note != null) Text(note, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -319,7 +342,9 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, close: () -
 /** Segmentlangan guruhning bitta qatori. */
 class Row3(
     val title: String, val sub: String? = null, @DrawableRes val icon: Int? = null, val danger: Boolean = false,
-    val checked: Boolean? = null, val value: String? = null, val onLong: (() -> Unit)? = null, val leading: (@Composable () -> Unit)? = null, val hue: Hue? = null, val onClick: () -> Unit,
+    val checked: Boolean? = null, val value: String? = null, val onLong: (() -> Unit)? = null, val leading: (@Composable () -> Unit)? = null, val hue: Hue? = null,
+    /** Sarlavha o'rniga o'z tarkibi (masalan yig'iladigan tavsif). */
+    val body: (@Composable () -> Unit)? = null, val onClick: () -> Unit,
 )
 
 @Composable
@@ -354,7 +379,7 @@ fun SegRow(r: Row3, index: Int, count: Int, modifier: Modifier = Modifier, tone:
         else -> null
     }
     val sub: (@Composable () -> Unit)? = r.sub?.let { { Text(it) } }
-    val body: @Composable () -> Unit = { Text(r.title, color = if (r.danger) c.error else Color.Unspecified, style = MaterialTheme.typography.bodyLargeEmphasized) }
+    val body: @Composable () -> Unit = r.body ?: { Text(r.title, color = if (r.danger) c.error else Color.Unspecified, style = MaterialTheme.typography.bodyLargeEmphasized) }
     if (r.checked != null) SegmentedListItem(
         checked = r.checked, onCheckedChange = { r.onClick() }, shapes = shapes, modifier = modifier, leadingContent = lead, trailingContent = trail, supportingContent = sub,
         colors = colors, content = body,

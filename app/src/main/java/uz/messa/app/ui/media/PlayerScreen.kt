@@ -48,12 +48,11 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
@@ -297,6 +296,41 @@ private fun Tools(s: AudioState, a: AudioPlayer, queue: () -> Unit) {
     }
 }
 
+/**
+ * Slayder ostidagi to'lqinli trek. Tutqich markazi chetdan THUMB / 2 ichkarida yuradi, tayyor indikator esa to'liq
+ * kenglikda chizadi va oxirida tutqichdan o'tib ketadi. Bu yerda to'lqin tutqichgacha, qolgani tutqichdan keyin chiziladi.
+ */
+@Composable
+private fun WaveTrack(value: () -> Float, amp: () -> Float, moving: Boolean, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(moving) {
+        if (!moving) return@LaunchedEffect
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        while (true) androidx.compose.runtime.withFrameNanos { phase.floatValue = (phase.floatValue + (it - last) / 1e9f) % 1f; last = it }
+    }
+    val path = remember { androidx.compose.ui.graphics.Path() }
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = 4.dp.toPx(); val r = w / 2; val thumb = 4.dp.toPx(); val gap = thumb / 2 + 4.dp.toPx()
+        val mid = size.height / 2
+        val x = thumb / 2 + value().coerceIn(0f, 1f) * (size.width - thumb)
+        val from = x + gap + r; val end = size.width - r
+        if (from < end) {
+            drawLine(c.secondaryContainer, androidx.compose.ui.geometry.Offset(from, mid), androidx.compose.ui.geometry.Offset(end, mid), w, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(c.primary, r, androidx.compose.ui.geometry.Offset(end, mid))
+        }
+        val to = x - gap - r
+        if (to <= r) return@Canvas
+        val h = (mid - r) * amp(); val len = 36.dp.toPx(); val soft = 12.dp.toPx()
+        // Tutqichga yaqinlashganda to'lqin o'rta chiziqqa tekislanadi
+        fun y(px: Float) = mid + h * minOf(1f, (to - px) / soft) * kotlin.math.sin((px / len - phase.floatValue) * 2 * Math.PI).toFloat()
+        path.reset(); path.moveTo(r, y(r))
+        var px = r
+        while (px < to) { px = minOf(px + 2.dp.toPx(), to); path.lineTo(px, y(px)) }
+        drawPath(path, c.primary, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
 /** To'lqinli trek ustida ko'rinmas slayder; surilayotganda vaqt ham siljiydi, o'ngda qolgan vaqt. */
 @Composable
 private fun Seek(s: AudioState, onSeek: (Float) -> Unit) {
@@ -304,7 +338,7 @@ private fun Seek(s: AudioState, onSeek: (Float) -> Unit) {
     val v = drag ?: s.position
     val amp by animateFloatAsState(if (s.playing && drag == null) 1f else 0f, label = "wave")
     Box(Modifier.fillMaxWidth().height(40.dp), Alignment.Center) {
-        LinearWavyProgressIndicator({ v }, Modifier.fillMaxWidth().height(14.dp), amplitude = { amp }, wavelength = 36.dp)
+        WaveTrack({ v }, { amp }, s.playing, Modifier.fillMaxWidth().height(14.dp))
         Slider(
             v, { drag = it }, Modifier.fillMaxWidth(), onValueChangeFinished = { drag?.let(onSeek); drag = null },
             colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),

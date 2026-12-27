@@ -48,7 +48,7 @@ fun rememberVideoPlayer(path: String, loop: Boolean, muted: Boolean, autoplay: B
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context, mediaSources(context)).build().apply {
-            setMediaItem(MediaItem.fromUri(if (path.startsWith("td:")) android.net.Uri.parse(path) else android.net.Uri.fromFile(File(path))))
+            setMediaItem(MediaItem.fromUri(if (path.startsWith("td:") || path.startsWith("content:")) android.net.Uri.parse(path) else android.net.Uri.fromFile(File(path))))
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (muted) 0f else 1f
             playWhenReady = autoplay

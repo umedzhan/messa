@@ -45,7 +45,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -148,6 +148,8 @@ fun SettingsScreen(pad: PaddingValues) {
     var emoji by remember { mutableStateOf(false) }
     var lang by remember { mutableStateOf(false) }
     var qr by remember { mutableStateOf(false) }
+    var gift by remember { mutableStateOf(false) }
+    var giftTo by remember { mutableStateOf<Long?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     BackHandler(searching) { searching = false }
     val folders by app.store.folders.collectAsState()
@@ -162,6 +164,8 @@ fun SettingsScreen(pad: PaddingValues) {
     val limit = with(LocalDensity.current) { 150.dp.roundToPx() }
     val collapsed by remember(limit) { derivedStateOf { scroll.value > limit } }
 
+    if (gift) uz.messa.app.ui.bot.ChatPickerDialog(t(R.string.gift_choose_user), 1, { uz.messa.app.ui.bot.giftable(app.store, it) }, { gift = false }, t(R.string.next)) { l -> gift = false; giftTo = l.firstOrNull()?.let { uz.messa.app.td.Store.userId(it) } }
+    giftTo?.let { id -> uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(id)) { giftTo = null } }
     Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
         Scaffold(
             Modifier.nestedScroll(sb.nestedScrollConnection), contentWindowInsets = WindowInsets(0),
@@ -227,8 +231,10 @@ fun SettingsScreen(pad: PaddingValues) {
 
                 SegmentedGroup(
                     listOf(
+                        Row3("Telegram Premium", icon = R.drawable.ic_workspace_premium, hue = Hue.Purple, value = if (app.store.me?.isPremium == true) t(R.string.on) else null) { nav.go(Route.Premium) },
                         Row3(t(R.string.stars), icon = R.drawable.ic_star_fill, hue = Hue.Yellow, value = stars.takeIf { it > 0 }?.let { Fmt.count(it.toInt()) }) { nav.go(Route.Stars) },
                         Row3("Telegram Business", icon = R.drawable.ic_campaign_fill, hue = Hue.Pink) { nav.go(Route.Business) },
+                        Row3(t(R.string.send_gift), icon = R.drawable.ic_card_giftcard, hue = Hue.Green) { gift = true },
                     ),
                 )
 
@@ -280,7 +286,7 @@ private fun ProfileCard(me: TdApi.User?, status: () -> Unit, open: () -> Unit) {
                 Row(Modifier.padding(top = 14.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(me?.name().orEmpty(), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val id = me?.emojiStatus.emojiId()
-                    if (id != 0L) StatusEmoji(id, Modifier.padding(start = 6.dp).size(26.dp))
+                    if (id != 0L) StatusEmoji(id, Modifier.padding(start = 6.dp).size(26.dp), look?.badge ?: c.primary)
                 }
                 val line = listOfNotNull(me?.phoneNumber?.let(::prettyPhone)?.ifEmpty { null }, me?.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" }).joinToString("  ·  ")
                 Text(line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = .8f), textAlign = TextAlign.Center, maxLines = 2)
@@ -364,7 +370,7 @@ private fun SettingsSearch(language: () -> Unit, status: () -> Unit, close: () -
         put(R.string.chat_wallpaper, look, R.drawable.ic_image, Hue.Cyan, at(Route.Wallpapers(0))); put(R.string.language, null, R.drawable.ic_translate, Hue.Purple, language)
         put(R.string.music, null, R.drawable.ic_music_note, Hue.Pink, at(Route.Music)); put(R.string.my_stickers, null, R.drawable.ic_sticker, Hue.Orange, at(Route.MyStickers))
         put(R.string.story_archive, null, R.drawable.ic_amp_stories, Hue.Purple, at(Route.StoryArchive(context.messa.store.selfId, true))); put(R.string.archived_chats, null, R.drawable.ic_archive, Hue.Grey, at(Route.Archive))
-        put(R.string.stars, null, R.drawable.ic_star_fill, Hue.Yellow, at(Route.Stars)); add(Found("Telegram Business", null, R.drawable.ic_campaign_fill, Hue.Pink, at(Route.Business)))
+        put(R.string.stars, null, R.drawable.ic_star_fill, Hue.Yellow, at(Route.Stars)); add(Found("Telegram Premium", null, R.drawable.ic_workspace_premium, Hue.Purple, at(Route.Premium))); add(Found("Telegram Business", null, R.drawable.ic_campaign_fill, Hue.Pink, at(Route.Business)))
         add(Found("Telegram FAQ", null, R.drawable.ic_comment, Hue.Cyan) { openWeb(context, FAQ) }); put(R.string.about, null, R.drawable.ic_info, Hue.Grey, at(Route.About))
     }
     val key = foldText(q.trim())

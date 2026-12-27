@@ -33,6 +33,8 @@ class MessaApp : Application() {
     /** Mini-ilova "switch inline" so'rovi: yozish maydoniga qo'yiladi. */
     val botInline = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Ochiladigan stiker to'plami (xabardagi stiker yoki t.me/addstickers havolasi). */
+    /** t.me/nft havolasidan ochilgan sovg'a. */
+    val nft = kotlinx.coroutines.flow.MutableStateFlow<org.drinkless.tdlib.TdApi.UpgradedGift?>(null)
     val stickerSet = kotlinx.coroutines.flow.MutableStateFlow<uz.messa.app.ui.chat.SetRequest?>(null)
 
     override fun onCreate() {

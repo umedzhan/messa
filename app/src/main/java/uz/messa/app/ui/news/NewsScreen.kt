@@ -32,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -236,7 +239,16 @@ fun NewsScreen(pad: PaddingValues) {
     val found by model.found.collectAsState()
     val links = remember(nav) { LinkOpener(context, nav) }
     val state = rememberLazyListState()
-    val sb = TopAppBarDefaults.pinnedScrollBehavior()
+    // Yangilash faqat barmoq ro'yxat eng tepasida turganda qo'yilsa ishlaydi: surib qaytganda ko'rsatkich chiqmasin
+    val guard = remember(state) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var blocked = false
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (consumed.y < 0f) blocked = true
+                return if (blocked && available.y > 0f) available.copy(x = 0f) else androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
     LaunchedEffect(tab) { if (state.firstVisibleItemIndex > 1) state.scrollToItem(1); if (feed.posts.value == null) model.more(tab) }
     LaunchedEffect(Unit) { snapshotFlow { q }.debounce(400).collect { model.search(it) } }
     LaunchedEffect(state, tab) {
@@ -245,20 +257,24 @@ fun NewsScreen(pad: PaddingValues) {
     }
     val shown = if (q.isNotBlank()) found else posts
     Scaffold(
-        Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
-        topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.news), sb) },
+        Modifier.padding(bottom = pad.calculateBottomPadding()),
+        topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.news), null) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         PullToRefreshBox(loading && posts.isNullOrEmpty().not() && q.isBlank(), { model.refresh(tab) }, Modifier.fillMaxSize().padding(top = p.calculateTopPadding())) {
             androidx.compose.runtime.CompositionLocalProvider(uz.messa.app.ui.emoji.LocalEmojiAnimate provides !state.isScrollInProgress) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize().nestedScroll(guard).pointerInput(guard) {
+                    awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); guard.blocked = state.canScrollBackward }
+                },
+                state, contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
                 item {
                     OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), placeholder = { Text(t(R.string.search_posts)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors())
                 }
-                // For You / Following tepada yopishib turadi; rangi yig'ilgan sarlavha bilan bir xil
+                // For You / Following tepada yopishib turadi; foni sarlavha bilan bir xil va surilganda o'zgarmaydi
                 if (q.isBlank()) stickyHeader("tabs") {
-                    val bg by androidx.compose.animation.animateColorAsState(if (sb.state.overlappedFraction > .01f) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface, label = "tabs")
-                    Box(Modifier.fillMaxWidth().background(bg).padding(bottom = 12.dp)) { Connected(listOf(t(R.string.for_you), t(R.string.following_feed)), tab) { tab = it } }
+                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(bottom = 12.dp)) { Connected(listOf(t(R.string.for_you), t(R.string.following_feed)), tab) { tab = it } }
                 }
                 when {
                     shown == null -> item { Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { LoadingIndicator() } }

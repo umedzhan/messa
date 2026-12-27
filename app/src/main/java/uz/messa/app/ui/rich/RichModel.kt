@@ -188,12 +188,18 @@ private val BULLET = Regex("""^\s*[-*+]\s+(.*)$""")
 private val NUMBER = Regex("""^\s*(\d{1,9})[.)]\s+(.*)$""")
 private val TABLE_SEP = Regex("""^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$""")
 
-fun parseBlocks(src: String): List<TdApi.InputPageBlock> {
+private val DETAILS = Regex("""^:::\s+(\S.*)$""")
+private val PHOTO = Regex("""^!\[([^\]\n]*)]\(([^)\s]+)\)\s*$""")
+
+/** Muharrirga qo'shilgan rasm; matnda ![izoh](kalit) qatori bilan turadi. */
+data class RichPhoto(val path: String, val width: Int, val height: Int)
+
+fun parseBlocks(src: String, photos: Map<String, RichPhoto> = emptyMap()): List<TdApi.InputPageBlock> {
     val lines = src.replace("\r\n", "\n").split('\n')
     val out = ArrayList<TdApi.InputPageBlock>()
     var i = 0
     fun para(t: String): TdApi.InputPageBlock = TdApi.InputPageBlockParagraph(parseInline(t))
-    fun special(l: String) = l.isBlank() || l.startsWith("```") || l.startsWith(">") || l.trim().startsWith("$$") || RULE.matches(l) || HEAD.matches(l) || BULLET.matches(l) || NUMBER.matches(l)
+    fun special(l: String) = l.isBlank() || l.startsWith("```") || l.startsWith(">") || l.startsWith("**>") || DETAILS.matches(l) || PHOTO.find(l)?.let { it.groupValues[2] in photos } == true || l.trim().startsWith("$$") || RULE.matches(l) || HEAD.matches(l) || BULLET.matches(l) || NUMBER.matches(l)
     while (i < lines.size) {
         val l = lines[i]
         when {
@@ -216,6 +222,22 @@ fun parseBlocks(src: String): List<TdApi.InputPageBlock> {
             }
             RULE.matches(l) -> { out += TdApi.InputPageBlockDivider(); i++ }
             HEAD.matches(l) -> { val m = HEAD.find(l)!!; out += TdApi.InputPageBlockSectionHeading(parseInline(m.groupValues[2].trim()), m.groupValues[1].length); i++ }
+            PHOTO.find(l)?.let { it.groupValues[2] in photos } == true -> {
+                val m = PHOTO.find(l)!!; val p = photos.getValue(m.groupValues[2]); i++
+                out += TdApi.InputPageBlockPhoto(TdApi.InputPhoto(TdApi.InputFileLocal(p.path), null, null, IntArray(0), p.width, p.height), TdApi.PageBlockCaption(parseInline(m.groupValues[1]), TdApi.RichTextPlain("")), false)
+            }
+            DETAILS.matches(l) -> {
+                val head = DETAILS.find(l)!!.groupValues[1].trim(); val b = ArrayList<String>(); i++
+                while (i < lines.size && lines[i].trim() != ":::") b += lines[i++]
+                i++
+                out += TdApi.InputPageBlockDetails(parseInline(head), parseBlocks(b.joinToString("\n")).toTypedArray(), false)
+            }
+            // Yig'iladigan iqtibos: birinchi qatori "**>" bilan boshlanadi (Bot API'dagi kabi)
+            l.startsWith("**>") -> {
+                val b = arrayListOf(l.removePrefix("**>").removePrefix(" ")); i++
+                while (i < lines.size && lines[i].startsWith(">")) b += lines[i++].removePrefix(">").removePrefix(" ")
+                out += TdApi.InputPageBlockExpandableBlockQuote(parseBlocks(b.joinToString("\n")).toTypedArray(), null)
+            }
             l.startsWith(">") -> {
                 val b = ArrayList<String>()
                 while (i < lines.size && lines[i].startsWith(">")) b += lines[i++].removePrefix(">").removePrefix(" ")
@@ -257,20 +279,39 @@ fun parseBlocks(src: String): List<TdApi.InputPageBlock> {
     return out
 }
 
-private class Mark(val open: String, val close: String = open, val make: (String) -> TdApi.RichText)
+/** Muharrirdagi matn bo'lagining turi: ko'rinishi [RichSource] da belgilanadi. */
+enum class Kind { Syntax, H1, H2, H3, Bold, Italic, Underline, Strike, Spoiler, Marked, Code, Math, Link, Quote, Block, Photo }
 
-private val MARKS get() = listOf(
-    Mark("`") { TdApi.RichTextFixed(TdApi.RichTextPlain(it)) },
-    Mark("$") { TdApi.RichTextMathematicalExpression(it) },
-    Mark("**") { TdApi.RichTextBold(parseInline(it)) },
-    Mark("__") { TdApi.RichTextUnderline(parseInline(it)) },
-    Mark("~~") { TdApi.RichTextStrikethrough(parseInline(it)) },
-    Mark("||") { TdApi.RichTextSpoiler(parseInline(it)) },
-    Mark("==") { TdApi.RichTextMarked(parseInline(it)) },
-    Mark("*") { TdApi.RichTextItalic(parseInline(it)) },
-    Mark("_") { TdApi.RichTextItalic(parseInline(it)) },
+internal class Mark(val open: String, val kind: Kind, val make: (String) -> TdApi.RichText)
+
+private val MARKS = listOf(
+    Mark("`", Kind.Code) { TdApi.RichTextFixed(TdApi.RichTextPlain(it)) },
+    Mark("$", Kind.Math) { TdApi.RichTextMathematicalExpression(it) },
+    Mark("**", Kind.Bold) { TdApi.RichTextBold(parseInline(it)) },
+    Mark("__", Kind.Underline) { TdApi.RichTextUnderline(parseInline(it)) },
+    Mark("~~", Kind.Strike) { TdApi.RichTextStrikethrough(parseInline(it)) },
+    Mark("||", Kind.Spoiler) { TdApi.RichTextSpoiler(parseInline(it)) },
+    Mark("==", Kind.Marked) { TdApi.RichTextMarked(parseInline(it)) },
+    Mark("*", Kind.Italic) { TdApi.RichTextItalic(parseInline(it)) },
+    Mark("_", Kind.Italic) { TdApi.RichTextItalic(parseInline(it)) },
 )
-private val LINK = Regex("""^\[([^\]\n]+)]\(([^)\s]+)\)""")
+
+/** [i] da ochilgan belgi va yopuvchisining o'rni. Yuborish ham, muharrirdagi bo'yash ham shu qoidadan foydalanadi. */
+internal fun markAt(src: String, i: Int): Pair<Mark, Int>? {
+    for (m in MARKS) {
+        if (!src.startsWith(m.open, i)) continue
+        val s = i + m.open.length
+        var e = src.indexOf(m.open, s)
+        // "***x***": tashqi yopuvchi belgilarning oxirgisi
+        if (e > 0 && m.open.length == 2) while (src.getOrNull(e + 2) == m.open[0]) e++
+        // Ochuvchi belgidan keyin va yopuvchidan oldin bo'shliq bo'lsa, bu formatlash emas (masalan "2 * 3 * 4", "5$ va 6$")
+        if (e <= s || src[s].isWhitespace() || src[e - 1].isWhitespace()) continue
+        if ((m.open == "_" || m.open == "$") && (i > 0 && src[i - 1].isLetterOrDigit() || e + 1 < src.length && src[e + 1].isLetterOrDigit())) continue
+        return m to e
+    }
+    return null
+}
+internal val LINK = Regex("""^\[([^\]\n]+)]\(([^)\s]+)\)""")
 
 fun parseInline(src: String): TdApi.RichText {
     val out = ArrayList<TdApi.RichText>()
@@ -282,16 +323,7 @@ fun parseInline(src: String): TdApi.RichText {
         if (src[i] == '[') LINK.find(src.substring(i))?.let { m ->
             flush(); out += TdApi.RichTextUrl(parseInline(m.groupValues[1]), m.groupValues[2].let { if ("://" in it || it.startsWith("tg:") || it.startsWith("mailto:")) it else "https://$it" }, false); i += m.value.length
         }?.let { continue@next }
-        for (m in MARKS) {
-            if (!src.startsWith(m.open, i)) continue
-            val s = i + m.open.length
-            val e = src.indexOf(m.close, s)
-            // Ochuvchi belgidan keyin va yopuvchidan oldin bo'shliq bo'lsa, bu formatlash emas (masalan "2 * 3 * 4", "5$ va 6$")
-            if (e <= s || src[s].isWhitespace() || src[e - 1].isWhitespace()) continue
-            if ((m.open == "_" || m.open == "$") && (i > 0 && src[i - 1].isLetterOrDigit() || e + 1 < src.length && src[e + 1].isLetterOrDigit())) continue
-            flush(); out += m.make(src.substring(s, e)); i = e + m.close.length
-            continue@next
-        }
+        markAt(src, i)?.let { (m, e) -> flush(); out += m.make(src.substring(i + m.open.length, e)); i = e + m.open.length }?.let { continue@next }
         buf.append(src[i++])
     }
     flush()

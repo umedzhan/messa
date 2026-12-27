@@ -248,7 +248,7 @@ fun ChatScreen(route: Route.Chat) {
                     items(model.items, { it.key }, { it.javaClass }) { i ->
                         when (i) {
                             is ChatItem.Bubble -> MessageRow(i, model, chat, chat?.lastReadOutboxMessageId ?: 0, actions) { delete = it }
-                            is ChatItem.Service -> Pill(app.store.service(i.msg.m.content, i.msg.m.senderId).orEmpty())
+                            is ChatItem.Service -> if (uz.messa.app.ui.bot.isGift(i.msg.m.content)) uz.messa.app.ui.bot.GiftBubble(i.msg.m) else Pill(app.store.service(i.msg.m.content, i.msg.m.senderId).orEmpty())
                             is ChatItem.Day -> Pill(Fmt.day(i.date), true)
                             ChatItem.Unread -> Surface(Modifier.fillMaxWidth().padding(vertical = 8.dp), color = MaterialTheme.colorScheme.tertiaryContainer) { Text(t(R.string.new_messages), Modifier.padding(6.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLargeEmphasized) }
                         }
@@ -345,6 +345,7 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
                     if (chat?.type !is TdApi.ChatTypeSecret) add(Triple(t(R.string.search), R.drawable.ic_search, search))
                     add(Triple(if (muted) t(R.string.unmute) else t(R.string.mute), if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { chat?.let { setMuted(it, !muted) }; Unit })
                     if (privateChat || chat?.type is TdApi.ChatTypeBasicGroup) add(Triple(t(R.string.auto_delete), R.drawable.ic_timer) { ttl = true })
+                    if (callUser != null) add(Triple(t(R.string.send_gift), R.drawable.ic_card_giftcard) { model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Gift(callUser.id)); Unit })
                 }
                 val sg = chat?.let { store.supergroup(it) }
                 val admin = sg?.status.let { it is TdApi.ChatMemberStatusCreator || it is TdApi.ChatMemberStatusAdministrator }

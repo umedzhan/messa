@@ -9,7 +9,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults

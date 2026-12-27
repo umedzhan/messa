@@ -50,6 +50,7 @@ sealed interface BotEvent {
     data class WebApp(val botUserId: Long, val url: String, val keyboard: Boolean = false, val buttonText: String = "", val main: Boolean = false) : BotEvent
     data class Password(val messageId: Long, val data: ByteArray) : BotEvent
     data class InlineQuery(val text: String) : BotEvent
+    data class Gift(val userId: Long) : BotEvent
     data class Pay(val invoice: TdApi.InputInvoice) : BotEvent
     data class PickUsers(val button: TdApi.KeyboardButtonTypeRequestUsers, val source: TdApi.KeyboardButtonSource) : BotEvent
     data class PickChat(val button: TdApi.KeyboardButtonTypeRequestChat, val source: TdApi.KeyboardButtonSource) : BotEvent
@@ -119,7 +120,7 @@ fun PasswordDialog(close: () -> Unit, done: (String) -> Unit) {
 
 /** Bot so'ragan chat yoki foydalanuvchilarni tanlash. [filter] - ro'yxatga mos chatlar. */
 @Composable
-fun ChatPickerDialog(title: String, multi: Int, filter: (TdApi.Chat) -> Boolean, close: () -> Unit, done: (List<TdApi.Chat>) -> Unit) {
+fun ChatPickerDialog(title: String, multi: Int, filter: (TdApi.Chat) -> Boolean, close: () -> Unit, action: String = t(R.string.send), done: (List<TdApi.Chat>) -> Unit) {
     val store = LocalContext.current.messa.store
     val chats = remember {
         store.chats.values.filter { c -> c.positions.any { it.list is TdApi.ChatListMain && it.order != 0L } && filter(c) }
@@ -139,7 +140,7 @@ fun ChatPickerDialog(title: String, multi: Int, filter: (TdApi.Chat) -> Boolean,
                 }
             }
         },
-        confirmButton = { Button({ done(picked) }, ButtonDefaults.shapes(), enabled = picked.isNotEmpty()) { Text(t(R.string.send)) } },
+        confirmButton = { Button({ done(picked) }, ButtonDefaults.shapes(), enabled = picked.isNotEmpty()) { Text(action) } },
         dismissButton = { TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
     )
 }

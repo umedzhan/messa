@@ -193,6 +193,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             is Route.Stats -> uz.messa.app.ui.extra.StatsScreen(k.chatId)
             is Route.Boosts -> uz.messa.app.ui.extra.BoostsScreen(k.chatId)
             Route.Stars -> uz.messa.app.ui.extra.StarsScreen()
+            Route.Premium -> uz.messa.app.ui.extra.PremiumScreen()
             Route.Saved -> uz.messa.app.ui.extra.SavedScreen()
             Route.MyStickers -> uz.messa.app.ui.extra.MyStickersScreen()
             Route.Business -> uz.messa.app.ui.extra.BusinessScreen()

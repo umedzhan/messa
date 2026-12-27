@@ -26,7 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,6 +63,8 @@ sealed interface SetRequest { data class Id(val id: Long) : SetRequest; data cla
 @Composable
 fun StickerSetHost() {
     val app = LocalContext.current.messa
+    val nft by app.nft.collectAsState()
+    nft?.let { g -> uz.messa.app.ui.bot.GiftSheet(remember(g) { uz.messa.app.ui.bot.GiftInfo(null, g) }) { app.nft.value = null } }
     val req by app.stickerSet.collectAsState()
     req?.let { r -> StickerSetSheet(r, null) { app.stickerSet.value = null } }
 }

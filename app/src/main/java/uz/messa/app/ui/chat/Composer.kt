@@ -78,7 +78,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -367,7 +367,7 @@ fun Composer(model: ChatModel, field: EmojiField) {
             }
         }
     }
-    if (sheet) AttachSheet(model) { sheet = false }
+    if (sheet) uz.messa.app.ui.attach.AttachSheet(model) { sheet = false }
     if (schedule) ScheduleDialog({ schedule = false }) { at -> schedule = false; sendWith(at = at) }
     if (scheduledList) ScheduledSheet(model) { scheduledList = false }
     if (commands) BotCommandsSheet(model.botInfo?.commands.orEmpty(), { commands = false }) { model.send("/$it"); commands = false }
@@ -375,7 +375,7 @@ fun Composer(model: ChatModel, field: EmojiField) {
 
 @Composable
 private fun BotCommandsSheet(list: Array<out TdApi.BotCommand>, close: () -> Unit, pick: (String) -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(close) {
+    uz.messa.app.ui.common.ModalBottomSheet(close) {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(bottom = 24.dp)) {
             items(list.size) { i ->
                 val cmd = list[i]
@@ -430,54 +430,6 @@ private fun RecordingWave(r: VoiceRecorder, model: ChatModel, modifier: Modifier
     }
 }
 
-@Composable
-private fun AttachSheet(model: ChatModel, close: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var poll by remember { mutableStateOf(false) }
-    val nav = LocalNav.current
-    fun add(uris: List<Uri>, file: Boolean) { scope.launch { val l = uris.mapNotNull { attach(context, it, file) }; if (l.size < uris.size) context.toast(t(R.string.some_files_couldn_t_be_read)); model.attachments = model.attachments + l; close() } }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) add(it, false) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) add(it, true) }
-    var camPath by rememberSaveable { mutableStateOf("") }
-    val cam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) { model.attachments = model.attachments + Attachment(File(camPath), Kind.Photo, "rasm.jpg"); close() } }
-    var place by remember { mutableStateOf(false) }
-    var contact by remember { mutableStateOf(false) }
-    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) place = true else { context.toast(t(R.string.location_permission_denied)); close() } }
-    data class T(val name: String, val icon: Int, val shape: androidx.graphics.shapes.RoundedPolygon, val f: () -> Unit)
-    val tiles = listOf(
-        T(t(R.string.gallery), R.drawable.ic_image, MaterialShapes.Cookie9Sided) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-        T(t(R.string.camera), R.drawable.ic_photo_camera, MaterialShapes.Clover4Leaf) {
-            val f = File(context.cacheDir, "cam/${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
-            camPath = f.path
-            runCatching { cam.launch(FileProvider.getUriForFile(context, "uz.messa.app.files", f)) }.onFailure { context.toast(t(R.string.no_camera_found)) }
-        },
-        T(t(R.string.file), R.drawable.ic_draft, MaterialShapes.Cookie4Sided) { docs.launch(arrayOf("*/*")) },
-        T(t(R.string.location_2), R.drawable.ic_location_on, MaterialShapes.Pill) { loc.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-        T(t(R.string.round_video), R.drawable.ic_videocam, MaterialShapes.Circle) { close(); nav.go(Route.VideoNote(model.chatId, model.topicId)) },
-        T(t(R.string.rich_message_2), R.drawable.ic_auto_awesome, MaterialShapes.Flower) { close(); nav.go(Route.RichEditor(model.chatId, model.topicId)) },
-        T(t(R.string.poll), R.drawable.ic_poll, MaterialShapes.Sunny) { poll = true },
-        T(t(R.string.contact), R.drawable.ic_person, MaterialShapes.Cookie6Sided) { contact = true },
-    )
-    ModalBottomSheet(close) {
-        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(tiles) { t ->
-                Column(Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = t.f).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(68.dp).clip(t.shape.toShape()).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) { Ic(t.icon, null, Modifier.size(30.dp), MaterialTheme.colorScheme.onPrimaryContainer) }
-                    Text(t.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLargeEmphasized)
-                }
-            }
-        }
-    }
-    if (poll) PollDialog({ poll = false }) { q, o, a, mu -> model.sendPoll(q, o, a, mu); poll = false; close() }
-    if (place) LocationDialog({ place = false; close() }) { live ->
-        place = false
-        locate(context) { la, lo -> if (live > 0) model.sendLiveLocation(la, lo, live) else model.sendLocation(la, lo) }
-        close()
-    }
-    if (contact) ContactPicker({ contact = false }) { u -> contact = false; model.sendContact(u); close() }
-}
-
 @SuppressLint("MissingPermission")
 internal fun locate(context: Context, done: (Double, Double) -> Unit) {
     val lm = context.getSystemService(LocationManager::class.java)
@@ -489,25 +441,26 @@ internal fun locate(context: Context, done: (Double, Double) -> Unit) {
 }
 
 @Composable
-internal fun PollDialog(close: () -> Unit, send: (String, List<String>, Boolean, Boolean) -> Unit) {
-    var q by remember { mutableStateOf("") }
+internal fun PollDialog(close: () -> Unit, send: (String, List<String>, Boolean, Boolean) -> Unit) = uz.messa.app.ui.common.ModalBottomSheet(close) {
+    Text(t(R.string.poll), Modifier.padding(start = 24.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLargeEmphasized)
+    PollForm(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), send)
+}
+
+/** So'rovnoma: savol, variantlar (oxirgisi to'ldirilsa yangisi qo'shiladi) va sozlamalar. */
+@Composable
+internal fun PollForm(modifier: Modifier, send: (String, List<String>, Boolean, Boolean) -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
     val o = remember { mutableStateListOf("", "") }
-    var anon by remember { mutableStateOf(true) }
-    var multi by remember { mutableStateOf(false) }
+    var anon by rememberSaveable { mutableStateOf(true) }
+    var multi by rememberSaveable { mutableStateOf(false) }
     val valid = q.isNotBlank() && o.count { it.isNotBlank() } >= 2
-    AlertDialog(
-        close, icon = { Ic(R.drawable.ic_poll) }, title = { Text(t(R.string.poll)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(q, { q = it.take(255) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.question)) }, shape = MaterialTheme.shapes.large)
-                o.forEachIndexed { i, v -> OutlinedTextField(v, { o[i] = it.take(100); if (i == o.lastIndex && it.isNotEmpty() && o.size < 10) o.add("") }, Modifier.fillMaxWidth(), label = { Text("${i + 1}-variant") }, singleLine = true, shape = MaterialTheme.shapes.large) }
-                Row(Modifier.clickable { anon = !anon }, verticalAlignment = Alignment.CenterVertically) { Checkbox(anon, { anon = it }); Text(t(R.string.anonymous)) }
-                Row(Modifier.clickable { multi = !multi }, verticalAlignment = Alignment.CenterVertically) { Checkbox(multi, { multi = it }); Text(t(R.string.multiple_answers)) }
-            }
-        },
-        confirmButton = { Button({ send(q.trim(), o.filter { it.isNotBlank() }.map { it.trim() }, anon, multi) }, ButtonDefaults.shapes(), enabled = valid) { Text(t(R.string.send)) } },
-        dismissButton = { TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
-    )
+    Column(modifier, Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(q, { q = it.take(255) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.question)) }, shape = MaterialTheme.shapes.large)
+        o.forEachIndexed { i, v -> OutlinedTextField(v, { o[i] = it.take(100); if (i == o.lastIndex && it.isNotEmpty() && o.size < 10) o.add("") }, Modifier.fillMaxWidth(), label = { Text("${i + 1}") }, singleLine = true, shape = MaterialTheme.shapes.large) }
+        Row(Modifier.fillMaxWidth().clickable { anon = !anon }, verticalAlignment = Alignment.CenterVertically) { Text(t(R.string.anonymous), Modifier.weight(1f)); androidx.compose.material3.Switch(anon, { anon = it }) }
+        Row(Modifier.fillMaxWidth().clickable { multi = !multi }, verticalAlignment = Alignment.CenterVertically) { Text(t(R.string.multiple_answers), Modifier.weight(1f)); androidx.compose.material3.Switch(multi, { multi = it }) }
+        Button({ send(q.trim(), o.filter { it.isNotBlank() }.map { it.trim() }, anon, multi) }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(52.dp), enabled = valid) { Text(t(R.string.send)) }
+    }
 }
 
 private val emojis: List<String> by lazy {

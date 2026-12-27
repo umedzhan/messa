@@ -100,7 +100,7 @@ import uz.messa.app.ui.emoji.emojiId
 import uz.messa.app.ui.stories.Connected
 import uz.messa.app.ui.stories.StoryTile
 
-private data class Info(val bio: String = "", val link: String = "", val members: List<TdApi.ChatMember> = emptyList(), val canMembers: Boolean = false, val blocked: Boolean = false, val bot: Boolean = false, val canCall: Boolean = false, val canVideo: Boolean = false)
+private data class Info(val bio: String = "", val link: String = "", val members: List<TdApi.ChatMember> = emptyList(), val canMembers: Boolean = false, val blocked: Boolean = false, val bot: Boolean = false, val canCall: Boolean = false, val canVideo: Boolean = false, val gifts: Boolean = false)
 
 @Composable
 fun ProfileScreen(chatId: Long) {
@@ -118,6 +118,7 @@ fun ProfileScreen(chatId: Long) {
     var ask by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(false) }
     var giftShop by remember { mutableStateOf(false) }
+    val about = remember(chatId) { uz.messa.app.ui.common.AboutState() }
     var avatarActive by remember { mutableStateOf(false) }
     if (chat == null) { LaunchedEffect(Unit) { if (app.td.tryOrNull(TdApi.GetChat(chatId)) == null) nav.back() }; return }
     val user = app.store.user(chat)
@@ -129,7 +130,7 @@ fun ProfileScreen(chatId: Long) {
             is TdApi.ChatTypeBasicGroup -> app.td.tryOrNull(TdApi.GetBasicGroupFullInfo(t.basicGroupId))?.let { Info(it.description, it.inviteLink?.inviteLink.orEmpty(), it.members.toList(), true) }
             is TdApi.ChatTypeSupergroup -> app.td.tryOrNull(TdApi.GetSupergroupFullInfo(t.supergroupId))?.let { f ->
                 val m = if (f.canGetMembers) app.td.tryOrNull(TdApi.GetSupergroupMembers(t.supergroupId, TdApi.SupergroupMembersFilterRecent(), 0, 100))?.members?.toList().orEmpty() else emptyList()
-                Info(f.description, f.inviteLink?.inviteLink.orEmpty(), m, f.canGetMembers)
+                Info(f.description, f.inviteLink?.inviteLink.orEmpty(), m, f.canGetMembers, gifts = f.canSendGift)
             }
             else -> null
         } ?: Info()
@@ -182,7 +183,7 @@ fun ProfileScreen(chatId: Long) {
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(app.store.title(chat), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified)
-                        if (!self) (chat.emojiStatus ?: user?.emojiStatus).let { st -> StatusEmoji(st.emojiId(), Modifier.padding(start = 8.dp).size(if (st?.type is TdApi.EmojiStatusTypeUpgradedGift) 44.dp else 32.dp)) }
+                        if (!self) (chat.emojiStatus ?: user?.emojiStatus).let { st -> StatusEmoji(st.emojiId(), Modifier.padding(start = 8.dp).size(if (st?.type is TdApi.EmojiStatusTypeUpgradedGift) 44.dp else 32.dp), look?.badge ?: MaterialTheme.colorScheme.primary) }
                     }
                     Text(app.store.subtitle(chat), style = MaterialTheme.typography.bodyLarge, color = onLook?.copy(alpha = .8f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
@@ -201,7 +202,7 @@ fun ProfileScreen(chatId: Long) {
                 val extra = buildList<Triple<String, Int, () -> Unit>> {
                     if (canCall && info.canVideo) add(Triple(t(R.string.video_call), R.drawable.ic_videocam) { videoCaller(user!!.id) })
                     if (app.store.activeStories[chatId] != null) add(Triple(t(R.string.story_2), R.drawable.ic_amp_stories) { nav.go(Route.StoryViewer(chatId)) })
-                    if (user != null && !self && user.type is TdApi.UserTypeRegular) add(Triple(t(R.string.send_gift), R.drawable.ic_stars_2) { giftShop = true })
+                    if (user != null && !self && user.type is TdApi.UserTypeRegular || info.gifts) add(Triple(t(R.string.send_gift), R.drawable.ic_card_giftcard) { giftShop = true })
                     if (chat.type is TdApi.ChatTypePrivate && !self && user?.type is TdApi.UserTypeRegular) add(Triple(t(R.string.secret_chat_action), R.drawable.ic_lock) { run(TdApi.CreateNewSecretChat(user.id)) { (it as? TdApi.Chat)?.let { c -> nav.openChat(c.id) } }; Unit })
                     if (secret != null) add(Triple(t(R.string.key), R.drawable.ic_key) { key = true })
                     if (username != null) add(Triple(t(R.string.link), R.drawable.ic_link) { context.copyText("https://t.me/$username") })
@@ -235,7 +236,7 @@ fun ProfileScreen(chatId: Long) {
                 val rows = buildList {
                     if (user?.phoneNumber?.isNotEmpty() == true) add(Row3(uz.messa.app.ui.settings.prettyPhone(user.phoneNumber), t(R.string.phone), R.drawable.ic_call) { context.copyText("+${user.phoneNumber}") })
                     if (username != null) add(Row3("@$username", t(R.string.username), R.drawable.ic_alternate_email) { context.copyText("@$username") })
-                    if (info.bio.isNotEmpty()) add(Row3(info.bio, if (user != null) t(R.string.bio) else t(R.string.description), R.drawable.ic_info) { context.copyText(info.bio) })
+                    if (info.bio.isNotEmpty()) add(Row3(info.bio, if (user != null) t(R.string.bio) else t(R.string.description), R.drawable.ic_info, onLong = { context.copyText(info.bio) }, body = { uz.messa.app.ui.common.AboutText(info.bio, about) }) { if (about.long) about.open = !about.open else context.copyText(info.bio) })
                     if (info.link.isNotEmpty() && username == null) add(Row3(info.link, t(R.string.invite_link), R.drawable.ic_link) { context.copyText(info.link) })
                     if (secret != null) add(Row3(t(R.string.end_to_end_encrypted), t(R.string.layer_x_timer_x, secret.layer, Fmt.ttl(chat.messageAutoDeleteTime)), R.drawable.ic_shield) { key = true })
                 }
@@ -290,7 +291,7 @@ fun ProfileScreen(chatId: Long) {
         }
     }
     }
-    if (giftShop && user != null) uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(user.id)) { giftShop = false }
+    if (giftShop) uz.messa.app.ui.bot.GiftShopSheet(if (user != null) TdApi.MessageSenderUser(user.id) else TdApi.MessageSenderChat(chatId)) { giftShop = false }
     if (ask) AlertDialog(
         { ask = false }, icon = { Ic(R.drawable.ic_logout) }, title = { Text(t(R.string.are_you_sure)) }, text = { Text(t(R.string.x_will_be_removed_from_your_chat_list, app.store.title(chat))) },
         confirmButton = { Button({ ask = false; deleteChat(chat, false); nav.home() }, ButtonDefaults.shapes(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(t(R.string.yes)) } },

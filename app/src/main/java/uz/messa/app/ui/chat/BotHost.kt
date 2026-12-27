@@ -57,6 +57,7 @@ fun BotHost(model: ChatModel, field: EmojiField, links: LinkOpener) {
     val close = { event = null }
     when (val e = event) {
         is BotEvent.Password -> PasswordDialog(close) { pw -> close(); model.answer(e.messageId, TdApi.CallbackQueryPayloadDataWithPassword(pw, e.data)) { links.open(it, model.chatId) } }
+        is BotEvent.Gift -> uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(e.userId), close)
         is BotEvent.Pay -> PaymentSheet(e.invoice) { close() }
         is BotEvent.PickUsers -> ChatPickerDialog(
             t(R.string.choose_users), e.button.maxQuantity,

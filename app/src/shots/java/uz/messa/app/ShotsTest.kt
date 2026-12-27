@@ -43,11 +43,12 @@ class ShotsTest {
         repeat((ms / 100).toInt()) { rule.mainClock.advanceTimeBy(100); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(25) }
     }
 
-    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, act: () -> Unit = {}) {
+    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, pre: () -> Unit = {}, act: () -> Unit = {}) {
         rule.mainClock.autoAdvance = false
         Fake.install()
         if (look) Fake.profileColor()
         if (full) Fake.fullProfile()
+        pre()
         val nav = NavModel()
         route?.let { nav.go(it) }
         val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt(), compactChat = compact)
@@ -110,7 +111,7 @@ class ShotsTest {
     @Test fun story() = shot("story", route = Route.StoryViewer(1, listOf(1, 2), 0), full = true) { drag(120f) }
     @Test fun myMusic() = shot("my_music", route = Route.MyProfile, full = true) { rule.onNode(hasText("Yomg'ir")).performClick(); settle() }
     @Test fun playerArt() = player("player_art", true, true, true)
-    private fun player(name: String, dark: Boolean, playing: Boolean, art: Boolean = false) {
+    private fun player(name: String, dark: Boolean, playing: Boolean, art: Boolean = false, pos: Float = .4f) {
         rule.mainClock.autoAdvance = false
         Fake.install(); Fake.fullProfile()
         val q = Fake.tracks()
@@ -120,14 +121,59 @@ class ShotsTest {
             @Suppress("UNCHECKED_CAST")
             (uz.messa.app.ui.media.Artwork::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(null) as android.util.LruCache<Int, Any>).put(q[1].fileId, b.asImageBitmap() to ByteArray(0))
         }
-        val st = uz.messa.app.ui.media.AudioState(q[1].key, playing, .4f, 85, title = q[1].title, artist = q[1].artist, track = q[1], index = 1, count = q.size, durationSec = q[1].duration, shuffle = true)
+        val st = uz.messa.app.ui.media.AudioState(q[1].key, playing, pos, (q[1].duration * pos).toInt(), title = q[1].title, artist = q[1].artist, track = q[1], index = 1, count = q.size, durationSec = q[1].duration, shuffle = true)
         val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt())
         rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides NavModel()) { uz.messa.app.ui.media.PlayerContent(st, q, MessaApp.instance.audio) {} } } } }
         settle()
         save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), name)
     }
     @Test fun player() = player("player", false, true)
+    @Test fun playerStart() = player("player_start", true, true, true, 0f)
+    @Test fun playerEarly() = player("player_early", true, true, true, .03f)
+    @Test fun playerLate() = player("player_late", true, true, true, .9f)
+    @Test fun playerAlmost() = player("player_almost", true, true, true, .985f)
+    @Test fun playerEnd() = player("player_end", true, true, true, 1f)
     @Test fun playerDark() = player("player_dark", true, false)
+    private fun attach(tab: Int? = null) { desc(R.string.attach); tab?.let { rule.onAllNodes(hasText(str(it))).let { n -> n[n.fetchSemanticsNodes().size - 1] }.performClick(); settle() } }
+    @Test fun attachGallery() = shot("attach_gallery", route = Route.Chat(2)) { Fake.gallery(); attach() }
+    @Test fun attachPicked() = shot("attach_picked", true, route = Route.Chat(2)) {
+        Fake.gallery(); attach()
+        rule.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.performTouchInput { listOf(.62f, .95f).forEach { x -> down(androidx.compose.ui.geometry.Offset(width * x, height * .625f)); up() } }; settle()
+    }
+    @Test fun attachPlace() = shot("attach_place", route = Route.Chat(2)) { Fake.places(); attach(R.string.location_2) }
+    @Test fun attachPlaceDark() = shot("attach_place_dark", true, route = Route.Chat(2)) { Fake.places(); attach(R.string.location_2) }
+    @Test fun attachFiles() = shot("attach_files", route = Route.Chat(2)) { Fake.gallery(); attach(R.string.file) }
+    @Test fun attachPoll() = shot("attach_poll", route = Route.Chat(2)) { Fake.gallery(); attach(R.string.poll) }
+    @Test fun attachContact() = shot("attach_contact", route = Route.Chat(2)) { Fake.gallery(); attach(R.string.contact) }
+    @Test fun venue() = shot("venue", route = Route.Chat(2)) { Fake.places(); Fake.place(2); settle() }
+    @Test fun birthday() = shot("birthday", route = Route.EditProfile, full = true) { rule.onNode(hasText(str(R.string.birthday))).performClick(); settle() }
+    @Test fun storyPick() = shot("story_pick") { Fake.gallery(); desc(R.string.add_story) }
+    @Test fun storyWide() = shot("story_wide", route = Route.StoryPost(Fake.photo(1600, 1000), false))
+    @Test fun storyShare() = shot("story_share", route = Route.StoryPost(Fake.photo(1080, 1900), false)) { rule.onNode(hasText(str(R.string.next))).performClick(); settle() }
+    @Test fun storyText() = shot("story_text", route = Route.StoryPost(Fake.photo(1080, 1900), false)) {
+        desc(R.string.add_text); rule.onAllNodes(hasSetTextAction()).let { it[it.fetchSemanticsNodes().size - 1] }.performTextInput("Salom!"); settle()
+        rule.onNode(hasText(str(R.string.done))).performClick(); settle(); rule.onNode(hasText("Salom!")).assertExists(); desc(R.string.draw)
+    }
+    /** Saqlanadigan rasm: 1080x1920, keng rasm kesilmaydi, foni bo'sh qolmaydi. */
+    @Test fun storyRender() {
+        Fake.install()
+        val s = uz.messa.app.ui.stories.StoryCanvas(uz.messa.app.ui.stories.loadUpright(File(Fake.photo(1600, 1000)))!!)
+        s.add(uz.messa.app.ui.stories.Overlay("Salom", androidx.compose.ui.graphics.Color.White, false, true).apply { y = .15f; rot = 12f })
+        s.add(uz.messa.app.ui.stories.StrokeItem(listOf(androidx.compose.ui.geometry.Offset(.2f, .8f), androidx.compose.ui.geometry.Offset(.8f, .85f)), androidx.compose.ui.graphics.Color.Red, .02f))
+        val b = android.graphics.BitmapFactory.decodeFile(s.render(File("build/shots/story_render.jpg")).path)
+        org.junit.Assert.assertEquals(1080 to 1920, b.width to b.height); org.junit.Assert.assertEquals(s.fit, s.scale)
+        val p = b.getPixel(540, 1580); org.junit.Assert.assertTrue(android.graphics.Color.red(p) > 180 && android.graphics.Color.blue(p) < 90)
+    }
+    /** Tepaga surib qaytganda yangilash chiqmaydi; eng tepadan tortilganda chiqadi. */
+    @Test fun newsRefresh() = shot("news_scrolled", tab = str(R.string.news)) {
+        val n = java.util.concurrent.atomic.AtomicInteger()
+        Fake.feed { n.incrementAndGet() }
+        rule.onNode(hasText(str(R.string.following_feed))).performClick(); settle(); org.junit.Assert.assertTrue(n.get() > 0); n.set(0)
+        fun pull(up: Float, down: Float) { rule.onAllNodes(isRoot())[0].performTouchInput { down(androidx.compose.ui.geometry.Offset(width / 2f, height * .6f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -up / 10)); advanceEventTime(16) }; repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, down / 20)); advanceEventTime(16) }; up() }; settle() }
+        pull(120f, 1100f); org.junit.Assert.assertEquals(0, n.get())
+        pull(0f, 1000f); org.junit.Assert.assertTrue(n.get() > 0)
+        rule.onAllNodes(isRoot())[0].performTouchInput { swipeUp(height * .7f, height * .7f - 120 * density, 1500) }; settle()
+    }
     // Haqiqiy telefon eni: 360dp
     @Config(qualifiers = "uz-w360dp-h800dp-xhdpi") @Test fun wideChat() = shot("wide_chat", route = Route.Chat(2)) { Fake.long(2) }
     @Config(qualifiers = "uz-w360dp-h800dp-xhdpi") @Test fun wideGroup() = shot("wide_group", route = Route.Chat(Fake.GROUP)) { Fake.long(Fake.GROUP) }
@@ -142,6 +188,17 @@ class ShotsTest {
     @Test fun groupProfile() = shot("profile_group", route = Route.Profile(Fake.GROUP))
     @Test fun appearance() = shot("appearance", route = Route.Appearance)
     @Test fun privacy() = shot("privacy", route = Route.Privacy)
+    private fun type(pin: String) { pin.forEach { d -> rule.onAllNodes(hasText("$d")).let { n -> n[n.fetchSemanticsNodes().size - 1] }.performClick(); settle(300) } }
+    @Test fun pinTyping() = shot("pin_typing", route = Route.Passcode) { rule.onNode(hasText(str(R.string.off))).performClick(); settle(); type("120") }
+    /** Yangi parol, noto'g'ri takror (xato matni chiqadi va qayta teriladi), keyin to'g'ri takror. */
+    @Test fun pinWrong() = shot("pin_wrong", true, route = Route.Passcode) {
+        rule.onNode(hasText(str(R.string.off))).performClick(); settle()
+        type("1234"); settle(); rule.onNode(hasText(str(R.string.repeat_passcode))).assertExists()
+        type("1235"); settle(); rule.onNode(hasText(str(R.string.passcodes_differ))).assertExists()
+        type("1"); settle(); rule.onNode(hasText(str(R.string.passcodes_differ))).assertDoesNotExist(); type("234"); settle()
+        rule.onNode(hasText(str(R.string.repeat_passcode))).assertDoesNotExist()
+    }
+    @Test fun pinError() = shot("pin_error", true, route = Route.Passcode) { rule.onNode(hasText(str(R.string.off))).performClick(); settle(); type("1234"); settle(); type("1235") }
     @Test fun passcode() = shot("passcode", route = Route.Passcode)
     @Test fun twoStep() = shot("twostep", route = Route.TwoStep)
     @Test fun autoDl() = shot("autodl", route = Route.AutoDownload)
@@ -150,4 +207,103 @@ class ShotsTest {
     @Test fun saved() = shot("saved", route = Route.Saved)
     @Test fun stickers() = shot("stickers", route = Route.MyStickers)
     @Test fun business() = shot("business", route = Route.Business)
+
+    private fun click(s: String) { rule.onAllNodes(hasText(s)).let { it[it.fetchSemanticsNodes().size - 1] }.performClick(); settle() }
+    private fun about(name: String, dark: Boolean, open: Boolean) {
+        rule.mainClock.autoAdvance = false; Fake.install(); Fake.about()
+        val nav = NavModel().apply { go(Route.Profile(Fake.CHANNEL)) }
+        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt())
+        rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } } }
+        settle()
+        rule.onNode(hasText(str(R.string.see_more), true), true).assertExists()
+        if (open) { rule.onNode(hasText(str(R.string.see_more)), true).performClick(); settle(); rule.onNode(hasText(str(R.string.see_less)), true).assertExists(); rule.onNode(hasText(str(R.string.see_more)), true).assertDoesNotExist() }
+        save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), name)
+    }
+    @Test fun aboutClosed() = about("about_closed", false, false)
+    @Test fun aboutOpen() = about("about_open", true, true)
+    private fun sheetFor(name: String, dark: Boolean = false, act: () -> Unit = {}, body: @androidx.compose.runtime.Composable () -> Unit) {
+        rule.mainClock.autoAdvance = false; Fake.install(); Fake.gifts()
+        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt())
+        rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides NavModel()) { body() } } } }
+        settle(2500); act()
+        val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+        val d = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(d).let { c -> c.drawColor(android.graphics.Color.GRAY); v.draw(c) }; save(d, name)
+    }
+    private fun got(i: Int): uz.messa.app.ui.bot.GiftInfo { val l = (MessaApp.instance.td.stub!!(TdApi.GetReceivedGifts()) as TdApi.ReceivedGifts).gifts; return uz.messa.app.ui.bot.GiftInfo.of(l[i], TdApi.MessageSenderUser(1), true) }
+    @Test fun lookColor() = shot("look_color", route = Route.MyProfile, pre = { Fake.status(false) })
+    @Test fun lookNft() = shot("look_nft", true, route = Route.MyProfile, pre = { Fake.status(true) })
+    @Test fun lookExpired() = shot("look_expired", route = Route.MyProfile, pre = { Fake.status(true, true) })
+    @Test fun lookSettings() = shot("look_settings", tab = str(R.string.settings), pre = { Fake.status(true) })
+    @Test fun lookChannel() = shot("look_channel", true, route = Route.Profile(Fake.CHANNEL), pre = { Fake.status(false) })
+    @Test fun lookPick() = shot("look_pick", route = Route.ProfileColor, pre = { Fake.status(false) }) { rule.onNode(hasText(str(R.string.name_color))).performClick(); settle() }
+    /** Baland oyna barmoq bilan birga silliq tushishi kerak: status bar joyi surilishga qarab o'zgarsa, oyna qaltiraydi. */
+    @Test fun giftDrag() {
+        rule.mainClock.autoAdvance = false
+        Fake.install(); Fake.gifts()
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { Surface { CompositionLocalProvider(LocalNav provides NavModel()) { val g = androidx.compose.runtime.remember { got(1) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} } } } }
+        settle(2500)
+        val bars = androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 120, 0, 0)).build()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+        listOf(rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0), dialog).forEach { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(it, bars) }
+        settle()
+        val name = { rule.onAllNodes(hasText("Yulduzli gul", true))[0] }
+        val y = ArrayList<Float>()
+        fun top() { y += name().fetchSemanticsNode().positionOnScreen.y }
+        top()
+        name().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, viewConfiguration.touchSlop + 1)) }
+        repeat(30) { name().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, 8f)) }; repeat(2) { rule.mainClock.advanceTimeByFrame(); top() } }
+        org.junit.Assert.assertTrue("status bar ustiga chiqib ketdi: $y", y.first() >= 660)
+        org.junit.Assert.assertTrue("orqaga sakradi: $y", y.zipWithNext().all { (a, b) -> b >= a - 1 })
+        org.junit.Assert.assertTrue("barmoqdan ortda qoldi: $y", y.last() - y.first() > 200)
+    }
+    @Test fun giftRegular() = sheetFor("gift_regular") { val g = androidx.compose.runtime.remember { got(0) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }
+    @Test fun giftNft() = sheetFor("gift_nft") { val g = androidx.compose.runtime.remember { got(1) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }
+    /** Yangilash: variantlar aylanadi, tasdiqdan keyin NFT oynasi ochiladi. */
+    @Test fun giftUpgrade() = sheetFor("gift_upgrade", true, { click(str(R.string.upgrade_gift)); rule.onNode(hasText(str(R.string.gift_make_unique))).assertExists() }) { val g = androidx.compose.runtime.remember { got(0) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }
+    @Test fun giftUpgraded() = sheetFor("gift_upgraded", true, {
+        click(str(R.string.upgrade_gift)); click(uz.messa.app.i18n.t(R.string.gift_upgrade_for, 250L)); settle(3500)
+        rule.onNode(hasText("Yulduzli gul")).assertExists(); org.junit.Assert.assertEquals(250L, (Fake.sent.single() as TdApi.UpgradeGift).starCount)
+    }) { val g = androidx.compose.runtime.remember { got(0) }; uz.messa.app.ui.bot.GiftSheet(g, TdApi.MessageSenderUser(1), emptyList()) {} }
+    @Test fun giftShop() = sheetFor("gift_shop") { uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(2)) {} }
+    @Test fun giftSend() = sheetFor("gift_send", act = {
+        rule.onAllNodes(hasText("⭐ 25"))[1].performClick(); settle()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Omad!"); settle(); click(uz.messa.app.i18n.t(R.string.gift_pay_upgrade, 250L))
+    }) { uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(2)) {} }
+    @Test fun giftSendDone() = sheetFor("gift_send_done", act = {
+        rule.onAllNodes(hasText("⭐ 25"))[1].performClick(); settle(); rule.onAllNodes(hasSetTextAction())[0].performTextInput("Omad!"); click(uz.messa.app.i18n.t(R.string.gift_send_price, "⭐ 25"))
+        val g = Fake.sent.single() as TdApi.SendGift
+        org.junit.Assert.assertEquals("Omad!", g.text.text); org.junit.Assert.assertFalse(g.isPrivate); org.junit.Assert.assertFalse(g.payForUpgrade); org.junit.Assert.assertEquals(2L, (g.ownerId as TdApi.MessageSenderUser).userId)
+    }) { uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(2)) {} }
+    @Test fun giftPremiumSend() = sheetFor("gift_premium_send", act = { rule.onAllNodes(hasText("⭐ 1000"))[0].performClick(); settle(); click(uz.messa.app.i18n.t(R.string.gift_send_price, "⭐ 1000")); org.junit.Assert.assertEquals(3, (Fake.sent.single() as TdApi.GiftPremiumWithStars).monthCount) }) { uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(2)) {} }
+    @Test fun giftChat() = shot("gift_chat", route = Route.Chat(2)) { Fake.gifts(); Fake.giftMessages(2); settle() }
+    private fun premium(name: String, dark: Boolean, n: Int) { MessaApp.instance.td.stub = null; shotWith(name, dark, Route.Premium, { Fake.gifts() }) { repeat(n) { swipe() } } }
+    private fun shotWith(name: String, dark: Boolean, route: Route, before: () -> Unit, act: () -> Unit) {
+        rule.mainClock.autoAdvance = false; Fake.install(); before()
+        val nav = NavModel().apply { go(route) }
+        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt())
+        rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } } }
+        settle(); act(); settle(500)
+        save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), name)
+        org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { v -> val d = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); android.graphics.Canvas(d).let { c -> c.drawColor(android.graphics.Color.GRAY); v.draw(c) }; save(d, name + "_sheet") }
+    }
+    @Test fun premiumTop() = premium("premium_top", false, 0)
+    @Test fun premiumEnd() = premium("premium_end", true, 2)
+    private val rich = Route.RichEditor(2, 0)
+    private val sample = "# Yig'ilish\n\nErtaga **soat 10** da, *kech qolmang*. ||Sovg'a bor||\n\n- [x] Zal\n- [ ] Choy\n\n> Savollar bo'lsa yozing\n\n| Nomi | Soni |\n|---|---:|\n| Stul | 12 |\n"
+    @Test fun richEmpty() = shot("rich_empty", route = rich)
+    @Test fun richWrite() = shot("rich_write", route = rich) { rule.onAllNodes(hasSetTextAction())[0].performTextInput(sample); settle() }
+    @Test fun richPreview() = shot("rich_preview", true, route = rich) { rule.onAllNodes(hasSetTextAction())[0].performTextInput(sample); settle(); click(str(R.string.appearance)) }
+    @Test fun richBlocks() = shot("rich_blocks", route = rich) { desc(R.string.rich_add_block) }
+    @Test fun richTable() = shot("rich_table", route = rich) { desc(R.string.rich_add_block); click(str(R.string.table)) }
+    /** Premium talab qilinsa oddiy xabarga o'tish taklif etiladi va formatlash saqlanadi. */
+    @Test fun richPlain() = shotWith("rich_plain", false, rich, {
+        Fake.gifts(); val old = MessaApp.instance.td.stub!!
+        MessaApp.instance.td.stub = { f -> if (f is TdApi.SendMessage && f.inputMessageContent is TdApi.InputMessageRichMessage) TdApi.Error(400, "PREMIUM_ACCOUNT_REQUIRED") else old(f) }
+    }) {
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput(sample); settle(); desc(R.string.send)
+        rule.onNode(hasText(str(R.string.telegram_premium_is_required_to_send_ric))).assertExists(); click(str(R.string.rich_send_plain))
+        val t = ((Fake.sent.single() as TdApi.SendMessage).inputMessageContent as TdApi.InputMessageText).text
+        org.junit.Assert.assertTrue(t.text.startsWith("Yig'ilish\n\nErtaga soat 10 da, kech qolmang.")); org.junit.Assert.assertTrue(t.entities.any { it.type is TdApi.TextEntityTypeSpoiler }); org.junit.Assert.assertTrue("☑ Zal" in t.text)
+    }
 }

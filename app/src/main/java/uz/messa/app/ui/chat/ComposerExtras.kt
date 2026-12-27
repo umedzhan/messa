@@ -19,7 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,34 +125,4 @@ fun ScheduledSheet(model: ChatModel, close: () -> Unit) {
     }
     resched?.let { m -> ScheduleDialog({ resched = null }) { at -> resched = null; model.reschedule(m, at) } }
     if (model.scheduled.isEmpty()) close()
-}
-
-/** Joylashuv: hozirgi yoki jonli (15 daqiqa, 1 soat, 8 soat). */
-@Composable
-fun LocationDialog(close: () -> Unit, pick: (Int) -> Unit) {
-    val opts = listOf(0 to t(R.string.send_current_location), 900 to t(R.string.live_for_15_min), 3600 to t(R.string.live_for_1_hour), 8 * 3600 to t(R.string.live_for_8_hours))
-    AlertDialog(
-        close, icon = { Ic(R.drawable.ic_location_on) }, title = { Text(t(R.string.location_2)) },
-        text = {
-            Column {
-                opts.forEach { (sec, label) ->
-                    Row(Modifier.fillMaxWidth().clickable { pick(sec) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Ic(if (sec == 0) R.drawable.ic_location_on else R.drawable.ic_schedule, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                Text(t(R.string.live_location_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = {}, dismissButton = { TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) } },
-    )
-}
-
-/** Telegram kontaktlaridan birini tanlash. */
-@Composable
-fun ContactPicker(close: () -> Unit, pick: (TdApi.User) -> Unit) {
-    val store = LocalContext.current.messa.store
-    ChatPickerDialog(t(R.string.contact), 1, { c -> c.type is TdApi.ChatTypePrivate && store.user(c)?.let { it.isContact && it.phoneNumber.isNotEmpty() } == true }, close) { l ->
-        l.firstOrNull()?.let { c -> store.users[Store.userId(c)]?.let(pick) }
-    }
 }

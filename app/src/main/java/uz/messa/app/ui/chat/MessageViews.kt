@@ -308,20 +308,19 @@ fun ContentView(msgs: List<Msg>, a: BubbleActions, onText: Color) {
         is TdApi.MessageVoiceNote -> { VoiceView(m, c, a); CaptionView(c.caption, a, onText) }
         is TdApi.MessageAudio -> { AudioView(m, c, a); CaptionView(c.caption, a, onText) }
         is TdApi.MessageDocument -> { DocumentView(c.document.document, c.document.fileName, c.document.mimeType, c.document.thumbnail?.file, c.document.minithumbnail); CaptionView(c.caption, a, onText) }
-        is TdApi.MessageLocation -> PlaceView(c.location, t(R.string.location_2), null)
+        is TdApi.MessageLocation -> PlaceView(c.location, t(R.string.location_2), null, m.chatId)
         is TdApi.MessageLiveLocation -> Column {
             val live = c.expiresIn > 0
-            PlaceView(c.location.location, t(R.string.live_location), if (live) t(R.string.live_left, Fmt.duration(c.expiresIn)) else t(R.string.live_ended))
+            PlaceView(c.location.location, t(R.string.live_location), if (live) t(R.string.live_left, Fmt.duration(c.expiresIn)) else t(R.string.live_ended), m.chatId)
             if (live && m.isOutgoing) androidx.compose.material3.TextButton({ MessaApp.instance.live.stop(m.chatId, m.id) }, ButtonDefaults.shapes(), Modifier.padding(horizontal = 4.dp)) { Text(t(R.string.stop_sharing), color = MaterialTheme.colorScheme.error) }
         }
-        is TdApi.MessageVenue -> PlaceView(c.venue.location, c.venue.title, c.venue.address)
+        is TdApi.MessageVenue -> PlaceView(c.venue.location, c.venue.title, c.venue.address, m.chatId)
         is TdApi.MessageContact -> ContactView(c.contact)
         is TdApi.MessagePoll -> PollView(m, c, a)
         is TdApi.MessageGiveaway -> uz.messa.app.ui.extra.GiveawayCard(m, c)
         is TdApi.MessageStory -> StoryCard(c)
         is TdApi.MessageRichMessage -> RichMessageView(m, c.message, RichActions(a.link) { t -> a.model.press(m, t) { x -> a.link(x) } }, onText)
         is TdApi.MessageInvoice -> uz.messa.app.ui.bot.InvoiceView(m, c) { inv -> a.model.botEvents.tryEmit(uz.messa.app.ui.bot.BotEvent.Pay(inv)) }
-        is TdApi.MessageGift -> uz.messa.app.ui.bot.GiftMessageView(c, a.model.store.senderName(c.senderId ?: m.senderId))
         is TdApi.MessageChecklist -> Column(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
             EmojiText(c.list.title, style = MaterialTheme.typography.titleMediumEmphasized)
             c.list.tasks.forEach { t -> Row(verticalAlignment = Alignment.CenterVertically) { Ic(if (t.completedBy != null) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary); EmojiText(t.text, Modifier.padding(start = 8.dp)) } }
@@ -576,17 +575,18 @@ fun AudioCard(t: Track, queue: () -> List<Track> = { emptyList() }) {
     }
 }
 
+/** Joylashuv kartasi: Telegram xaritasi va ostida nomi. Bosilsa xarita ilovasi ochiladi. */
 @Composable
-fun PlaceView(l: TdApi.Location, title: String, address: String?) {
+fun PlaceView(l: TdApi.Location, title: String, address: String?, chatId: Long = 0) {
     val context = LocalContext.current
     val c = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(18.dp)).clickable {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${l.latitude},${l.longitude}?q=${l.latitude},${l.longitude}"))) }.onFailure { context.toast(t(R.string.no_maps_app_found)) }
-        }.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+        },
     ) {
-        Box(Modifier.size(56.dp).clip(MaterialShapes.Pill.toShape()).background(c.tertiaryContainer), Alignment.Center) { Ic(R.drawable.ic_location_on, null, tint = c.onTertiaryContainer) }
-        Column(Modifier.padding(start = 12.dp)) {
+        uz.messa.app.ui.attach.MapPreview(l.latitude, l.longitude, chatId, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(18.dp)))
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmallEmphasized)
             Text(address?.ifEmpty { null } ?: "%.5f, %.5f".format(java.util.Locale.ROOT, l.latitude, l.longitude), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
         }

@@ -57,6 +57,9 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import uz.messa.app.R
 import uz.messa.app.i18n.t
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import uz.messa.app.ui.emoji.active
 import uz.messa.app.messa
 import uz.messa.app.td.TdException
 import uz.messa.app.td.name
@@ -69,42 +72,52 @@ import uz.messa.app.ui.common.toast
 import uz.messa.app.ui.emoji.CustomEmoji
 import uz.messa.app.ui.media.StickerView
 
-/** Profil sarlavhasi foni: gradient ranglar va naqsh (custom emoji). */
-data class ProfileLook(val colors: List<Color>, val pattern: Long, val patternColor: Color)
+/** Profil sarlavhasi foni: gradient ranglar (markazdan chetga), naqsh (custom emoji) va status belgisi rangi. */
+data class ProfileLook(val colors: List<Color>, val pattern: Long, val patternColor: Color, val badge: Color)
 
 private fun argb(c: Int) = Color(0xFF000000.toInt() or c)
 
 @Composable
 fun isDarkScheme() = MaterialTheme.colorScheme.background.luminance() < .5f
 
-/** Foydalanuvchi yoki chatning profil ko'rinishi: NFT ranglari ustun, keyin profil rangi. null - oddiy. */
+/** Rangning to'yinganligi va yorqinligini siljitadi. */
+private fun Color.shiftHsv(sat: Float, value: Float): Color {
+    val h = FloatArray(3)
+    android.graphics.Color.colorToHSV(toArgb(), h)
+    return Color.hsv(h[0], (h[1] + sat).coerceIn(0f, 1f), (h[2] + value).coerceIn(0f, 1f))
+}
+
+/** Fondagi naqsh rangi fonning o'z rangidan olinadi: to'qroq, juda qorong'i fonda esa ochroq. */
+private fun patternOn(c: Color) = c.shiftHsv(.5f, if (c.red * .2126f + c.green * .7152f + c.blue * .0722f < .2f) .28f else -.28f)
+
+/**
+ * Profil rangi va naqshi; null - oddiy ko'rinish. TDLib ranglarni chetdan markazga beradi, bizda birinchisi markaz.
+ * upgradedGiftColors bu yerga kirmaydi: u faqat ism, javob va havola ranglari uchun.
+ */
 @Composable
-fun profileLook(gift: TdApi.UpgradedGiftColors?, colorId: Int, pattern: Long): ProfileLook? {
+fun profileLook(colorId: Int, pattern: Long): ProfileLook? {
     val dark = isDarkScheme()
+    val c = MaterialTheme.colorScheme
     val all by LocalContext.current.messa.store.profileColors.collectAsState()
-    if (gift != null) {
-        val l = (if (dark) gift.darkThemeColors else gift.lightThemeColors).map(::argb)
-        if (l.isNotEmpty()) return ProfileLook(l, if (pattern != 0L) pattern else gift.symbolCustomEmojiId, Color.Black.copy(alpha = .25f))
-    }
-    if (colorId < 0) return if (pattern != 0L) ProfileLook(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer), pattern, MaterialTheme.colorScheme.primary) else null
+    if (colorId < 0) return if (pattern != 0L) ProfileLook(listOf(c.primaryContainer, c.secondaryContainer), pattern, c.primary, c.primary) else null
     val p = all[colorId] ?: return null
     val set = if (dark) p.darkThemeColors else p.lightThemeColors
-    val bg = set.backgroundColors.map(::argb).ifEmpty { set.paletteColors.map(::argb) }
-    return ProfileLook(bg, pattern, Color.Black.copy(alpha = .22f))
+    val bg = set.backgroundColors.map(::argb).ifEmpty { set.paletteColors.map(::argb) }.ifEmpty { return null }
+    return ProfileLook(bg.reversed(), pattern, patternOn(bg.first()), lerp(set.storyColors.firstOrNull()?.let(::argb) ?: Color.White, Color.White, .25f))
 }
 
 /** Status sifatida taqilgan NFT sovg'a: uning fon gradienti va belgisi profil foni bo'ladi. */
 fun nftLook(status: TdApi.EmojiStatus?): ProfileLook? {
-    val g = status?.type as? TdApi.EmojiStatusTypeUpgradedGift ?: return null
+    val g = status.active()?.type as? TdApi.EmojiStatusTypeUpgradedGift ?: return null
     val b = g.backdropColors
-    return ProfileLook(listOf(argb(b.centerColor), argb(b.edgeColor)), g.symbolCustomEmojiId, argb(b.symbolColor).copy(alpha = .9f))
+    return ProfileLook(listOf(argb(b.centerColor), argb(b.edgeColor)), g.symbolCustomEmojiId, argb(b.symbolColor), lerp(argb(b.textColor), Color.White, .25f))
 }
 
 @Composable
-fun userLook(u: TdApi.User?) = u?.let { nftLook(it.emojiStatus) ?: profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
+fun userLook(u: TdApi.User?) = u?.let { nftLook(it.emojiStatus) ?: profileLook(it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
 
 @Composable
-fun chatLook(c: TdApi.Chat?) = c?.let { nftLook(it.emojiStatus) ?: profileLook(it.upgradedGiftColors, it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
+fun chatLook(c: TdApi.Chat?) = c?.let { nftLook(it.emojiStatus) ?: profileLook(it.profileAccentColorId, it.profileBackgroundCustomEmojiId) }
 
 /** Fondagi naqsh: markaz (avatar) atrofida aylanma joylashgan emojilar, chetga borgan sari kichrayib xiralashadi. */
 private val PATTERN = listOf(
@@ -157,7 +170,7 @@ fun ProfileLook.onColor(): Color = if (colors.first().luminance() > .55f) Color(
 
 /** NFT (yangilangan) sovg'a: fon gradienti, naqsh (symbol) va model stikeri. */
 @Composable
-fun UpgradedGiftArt(g: TdApi.UpgradedGift, modifier: Modifier, animate: Boolean = false) {
+fun UpgradedGiftArt(g: TdApi.UpgradedGift, modifier: Modifier, animate: Boolean = false, model: Boolean = true) {
     val b = g.backdrop.colors
     Box(modifier.background(Brush.radialGradient(listOf(argb(b.centerColor), argb(b.edgeColor)))), Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -166,7 +179,7 @@ fun UpgradedGiftArt(g: TdApi.UpgradedGift, modifier: Modifier, animate: Boolean 
                 Box(Modifier.offset(maxWidth * x - s / 2, maxHeight * y - s / 2).size(s).alpha(.5f)) { StickerView(g.symbol.sticker, Modifier.fillMaxSize(), animate = false, tint = argb(b.symbolColor)) }
             }
         }
-        StickerView(g.model.sticker, Modifier.fillMaxSize(.7f), animate = animate)
+        if (model) StickerView(g.model.sticker, Modifier.fillMaxSize(.7f), animate = animate)
     }
 }
 
@@ -209,23 +222,23 @@ fun ProfileColorScreen() {
         busy = true
         scope.launch {
             try {
-                if (giftColors?.id != me.upgradedGiftColors?.id) app.td.send(TdApi.SetUpgradedGiftColors(giftColors?.id ?: 0))
-                if (giftColors == null) {
-                    if (profileId != me.profileAccentColorId || profileEmoji != me.profileBackgroundCustomEmojiId) app.td.send(TdApi.SetProfileAccentColor(profileId, profileEmoji))
-                    if (accentId != me.accentColorId || accentEmoji != me.backgroundCustomEmojiId) app.td.send(TdApi.SetAccentColor(accentId, accentEmoji))
-                }
+                if (profileId != me.profileAccentColorId || profileEmoji != me.profileBackgroundCustomEmojiId) app.td.send(TdApi.SetProfileAccentColor(profileId, profileEmoji))
+                val gift = giftColors
+                if (gift != null) { if (gift.id != me.upgradedGiftColors?.id) app.td.send(TdApi.SetUpgradedGiftColors(gift.id)) }
+                // Oddiy rang NFT ranglarining o'rnini bosadi
+                else if (me.upgradedGiftColors != null || accentId != me.accentColorId || accentEmoji != me.backgroundCustomEmojiId) app.td.send(TdApi.SetAccentColor(accentId, accentEmoji))
                 context.toast(t(R.string.saved)); nav.back()
             } catch (e: TdException) { context.toast(if (e.message.orEmpty().contains("PREMIUM")) t(R.string.premium_required) else e.message.orEmpty()) }
             busy = false
         }
     }
-    val look = profileLook(giftColors, profileId, profileEmoji)
+    val look = nftLook(me.emojiStatus) ?: profileLook(profileId, profileEmoji)
     Scaffold(topBar = { TopAppBar({ Text(t(R.string.profile_look)) }, navigationIcon = { BackButton { nav.back() } }) }) { p ->
         LazyVerticalGrid(GridCells.Adaptive(56.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = p.calculateTopPadding(), bottom = 120.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 // Ko'rinish namunasi
                 Box(Modifier.fillMaxWidth().height(220.dp).clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainer)) {
-                    if (tab == 0 || giftColors != null) {
+                    if (tab == 0) {
                         look?.let { ProfileBackdrop(it, Modifier.fillMaxSize(), 80.dp) }
                         Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             UserAvatar(me, 88.dp)
@@ -233,14 +246,15 @@ fun ProfileColorScreen() {
                             Text(t(R.string.online), style = MaterialTheme.typography.bodyMedium, color = (look?.onColor() ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = .8f))
                         }
                     } else {
-                        val ac = accents[accentId]?.let { argb((if (dark) it.darkThemeColors else it.lightThemeColors).first()) } ?: MaterialTheme.colorScheme.primary
+                        val ac = giftColors?.let { argb(if (dark) it.darkThemeAccentColor else it.lightThemeAccentColor) } ?: accents[accentId]?.let { argb((if (dark) it.darkThemeColors else it.lightThemeColors).first()) } ?: MaterialTheme.colorScheme.primary
                         Column(Modifier.align(Alignment.Center).fillMaxWidth().padding(24.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(12.dp)) {
                             Text(me.name(), style = MaterialTheme.typography.titleSmallEmphasized, color = ac)
                             Box(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.small).background(ac.copy(alpha = .15f)).padding(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(3.dp, 32.dp).background(ac))
                                     Column(Modifier.padding(start = 8.dp).weight(1f)) { Text(me.name(), color = ac, style = MaterialTheme.typography.labelLargeEmphasized); Text(t(R.string.reply_preview_sample), style = MaterialTheme.typography.bodySmall) }
-                                    if (accentEmoji != 0L) CustomEmoji(accentEmoji, Modifier.size(24.dp).alpha(.5f), ac, animate = false)
+                                    val mark = giftColors?.symbolCustomEmojiId ?: accentEmoji
+                                    if (mark != 0L) CustomEmoji(mark, Modifier.size(24.dp).alpha(.5f), ac, animate = false)
                                 }
                             }
                         }
@@ -257,10 +271,19 @@ fun ProfileColorScreen() {
             if (!me.isPremium) item(span = { GridItemSpan(maxLineSpan) }) { Text(t(R.string.profile_look_premium_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (tab == 0) {
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.color), Modifier.padding(0.dp)) }
-                item("none") { Swatch(listOf(MaterialTheme.colorScheme.surfaceVariant), profileId == -1 && giftColors == null, R.drawable.ic_close) { profileId = -1; giftColors = null } }
+                item("none") { Swatch(listOf(MaterialTheme.colorScheme.surfaceVariant), profileId == -1, R.drawable.ic_close) { profileId = -1 } }
                 items(profileIds, { "p$it" }) { id ->
                     val set = profileColors[id]?.let { if (dark) it.darkThemeColors else it.lightThemeColors }
-                    Swatch(set?.paletteColors?.map(::argb).orEmpty(), profileId == id && giftColors == null) { profileId = id; giftColors = null }
+                    Swatch(set?.paletteColors?.map(::argb).orEmpty(), profileId == id) { profileId = id }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.background_pattern), Modifier.padding(0.dp)) }
+                item("pnone") { EmojiCell(0L, profileEmoji == 0L) { profileEmoji = 0 } }
+                items(emojis, { "pe${it.id}" }) { s -> val id = (s.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L; EmojiCell(id, profileEmoji == id) { profileEmoji = id } }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.color), Modifier.padding(0.dp)) }
+                items(accentIds, { "a$it" }) { id ->
+                    val l = accents[id]?.let { if (dark) it.darkThemeColors else it.lightThemeColors }?.map(::argb).orEmpty()
+                    Swatch(l, accentId == id && giftColors == null) { accentId = id; giftColors = null }
                 }
                 if (nft.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.nft_colors), Modifier.padding(0.dp)) }
@@ -272,17 +295,8 @@ fun ProfileColorScreen() {
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.background_pattern), Modifier.padding(0.dp)) }
-                item("pnone") { EmojiCell(0L, profileEmoji == 0L) { profileEmoji = 0 } }
-                items(emojis, { "pe${it.id}" }) { s -> val id = (s.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L; EmojiCell(id, profileEmoji == id) { profileEmoji = id } }
-            } else {
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.color), Modifier.padding(0.dp)) }
-                items(accentIds, { "a$it" }) { id ->
-                    val l = accents[id]?.let { if (dark) it.darkThemeColors else it.lightThemeColors }?.map(::argb).orEmpty()
-                    Swatch(l, accentId == id) { accentId = id }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t(R.string.background_pattern), Modifier.padding(0.dp)) }
-                item("anone") { EmojiCell(0L, accentEmoji == 0L) { accentEmoji = 0 } }
-                items(emojis, { "ae${it.id}" }) { s -> val id = (s.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L; EmojiCell(id, accentEmoji == id) { accentEmoji = id } }
+                item("anone") { EmojiCell(0L, accentEmoji == 0L && giftColors == null) { accentEmoji = 0; giftColors = null } }
+                items(emojis, { "ae${it.id}" }) { s -> val id = (s.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L; EmojiCell(id, accentEmoji == id && giftColors == null) { accentEmoji = id; giftColors = null } }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val h = ButtonDefaults.MediumContainerHeight

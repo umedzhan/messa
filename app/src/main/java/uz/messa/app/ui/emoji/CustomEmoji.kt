@@ -129,7 +129,10 @@ fun PreviewText(c: TdApi.MessageContent?, modifier: Modifier = Modifier, style: 
     EmojiText(t.ifEmpty { empty }, if (t.isEmpty()) emptyList() else s, modifier, style, maxLines = maxLines)
 }
 
-fun TdApi.EmojiStatus?.emojiId(): Long = when (val t = this?.type) { is TdApi.EmojiStatusTypeCustomEmoji -> t.customEmojiId; is TdApi.EmojiStatusTypeUpgradedGift -> t.modelCustomEmojiId; else -> 0 }
+/** Muddati o'tgan status ko'rsatilmaydi. */
+fun TdApi.EmojiStatus?.active(): TdApi.EmojiStatus? = this?.takeIf { it.expirationDate == 0 || it.expirationDate > System.currentTimeMillis() / 1000 }
+
+fun TdApi.EmojiStatus?.emojiId(): Long = when (val t = active()?.type) { is TdApi.EmojiStatusTypeCustomEmoji -> t.customEmojiId; is TdApi.EmojiStatusTypeUpgradedGift -> t.modelCustomEmojiId; else -> 0 }
 
 @Composable
-fun StatusEmoji(id: Long, modifier: Modifier) { if (id != 0L) Box(modifier) { CustomEmoji(id, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary) } }
+fun StatusEmoji(id: Long, modifier: Modifier, color: Color = MaterialTheme.colorScheme.primary) { if (id != 0L) Box(modifier) { CustomEmoji(id, Modifier.fillMaxSize(), color) } }

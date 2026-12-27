@@ -52,6 +52,7 @@ sealed interface Route {
     data class Stats(val chatId: Long) : Route
     data class Boosts(val chatId: Long) : Route
     data object Stars : Route
+    data object Premium : Route
     data object Saved : Route
     data object MyStickers : Route
     data object Business : Route

@@ -33,7 +33,7 @@ import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -101,6 +101,7 @@ import uz.messa.app.ui.common.rememberMorph
 import uz.messa.app.ui.common.storeRevision
 import uz.messa.app.ui.common.toast
 import uz.messa.app.ui.emoji.CustomEmoji
+import uz.messa.app.ui.emoji.active
 import uz.messa.app.ui.emoji.emojiId
 import uz.messa.app.ui.stories.Connected
 import uz.messa.app.ui.stories.StoryTile
@@ -127,14 +128,11 @@ fun MyProfileScreen() {
     val storyRev by app.store.storyRevision.collectAsState()
     val posted by produceState<List<TdApi.Story>?>(null, me.id, storyRev) { value = app.td.tryOrNull(TdApi.GetChatPostedToChatPageStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
     val archived by produceState<List<TdApi.Story>?>(null, me.id, storyRev, cur == MyTab.ARCHIVE) { if (cur == MyTab.ARCHIVE) value = app.td.tryOrNull(TdApi.GetChatArchivedStories(me.id, 0, 60))?.stories?.toList().orEmpty() }
-    val status = me.emojiStatus
+    val status = me.emojiStatus.active()
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
         if (u != null) scope.launch { copyToCache(context, u)?.let { f -> try { app.td.send(TdApi.SetProfilePhoto(TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(f.path)), false)); context.toast(t(R.string.photo_updated)) } catch (e: TdException) { context.toast(e.message.orEmpty()) } } }
     }
-    val pickStory = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
-        if (u != null) scope.launch { val video = context.contentResolver.getType(u)?.startsWith("video") == true; copyToCache(context, u)?.let { nav.go(Route.StoryPost(it.path, video)) } }
-    }
-    val addStory = { pickStory.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+    val addStory = uz.messa.app.ui.stories.rememberStoryPicker()
     val sb = TopAppBarDefaults.pinnedScrollBehavior()
     val list = rememberLazyListState()
     val limit = with(LocalDensity.current) { 170.dp.roundToPx() }
@@ -181,7 +179,7 @@ fun MyProfileScreen() {
                         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(me.name(), Modifier.weight(1f, false), style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center, color = onLook ?: Color.Unspecified, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val id = status.emojiId()
-                            if (id != 0L) Box(Modifier.padding(start = 8.dp).size(if (status?.type is TdApi.EmojiStatusTypeUpgradedGift) 40.dp else 32.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), onLook ?: c.primary) }
+                            if (id != 0L) Box(Modifier.padding(start = 8.dp).size(if (status?.type is TdApi.EmojiStatusTypeUpgradedGift) 40.dp else 32.dp).clip(MaterialTheme.shapes.medium).clickable { sheet = true }) { CustomEmoji(id, Modifier.fillMaxSize(), look?.badge ?: c.primary) }
                         }
                         Text(t(R.string.online), color = onLook?.copy(alpha = .85f) ?: c.primary, style = MaterialTheme.typography.bodyLarge)
                         if (status != null && status.expirationDate > 0) Text(t(R.string.status_until_x, Fmt.full(status.expirationDate)), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = onLook?.copy(alpha = .7f) ?: c.onSurfaceVariant)
@@ -197,6 +195,7 @@ fun MyProfileScreen() {
                 }
                 item("music") { uz.messa.app.ui.media.ProfileMusicBar(me.id, true, onLook) }
                 item("info") {
+                    val about = remember { uz.messa.app.ui.common.AboutState() }
                     val rows = buildList {
                         val phone = uz.messa.app.ui.settings.prettyPhone(me.phoneNumber)
                         if (phone.isNotEmpty()) add(Row3(phone, t(R.string.phone), R.drawable.ic_call) { context.copyText("+${me.phoneNumber}") })
@@ -205,7 +204,7 @@ fun MyProfileScreen() {
                         // Bo'sh maydonlar qator egallamaydi; faqat bio uchun bitta taklif, qolgani "Tahrirlash"da
                         info?.let { i ->
                             val bio = i.bio?.text.orEmpty()
-                            if (bio.isEmpty()) add(Row3(t(R.string.write_about_yourself), icon = R.drawable.ic_edit) { nav.go(Route.EditProfile) }) else add(Row3(bio, t(R.string.bio), R.drawable.ic_info, onLong = { context.copyText(bio) }) { nav.go(Route.EditProfile) })
+                            if (bio.isEmpty()) add(Row3(t(R.string.write_about_yourself), icon = R.drawable.ic_edit) { nav.go(Route.EditProfile) }) else add(Row3(bio, t(R.string.bio), R.drawable.ic_info, onLong = { context.copyText(bio) }, body = { uz.messa.app.ui.common.AboutText(bio, about) }) { if (about.long && !about.open) about.open = true else nav.go(Route.EditProfile) })
                         }
                     }
                     Box(Modifier.padding(top = 12.dp)) { SegmentedGroup(rows) }
@@ -237,7 +236,7 @@ fun MyProfileScreen() {
     }
     if (sheet) EmojiStatusSheet(status) { sheet = false }
     if (qr) uz.messa.app.ui.settings.MyQrSheet { qr = false }
-    if (birth) BirthdateDialog(info?.birthdate, { birth = false }) { d ->
+    if (birth) uz.messa.app.ui.common.BirthdateSheet(info?.birthdate, { birth = false }) { d ->
         birth = false
         scope.launch { try { app.td.send(TdApi.SetBirthdate(d)); infoV++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } }
     }
@@ -276,38 +275,6 @@ fun ProfileTabsBar(list: LazyListState, collapsed: Boolean, look: ProfileLook?, 
         val it = info.visibleItemsInfo.firstOrNull { i -> i.key == "tabs" }
         IntOffset(0, if (it == null) 0 else (topPx - (it.offset - info.viewportStartOffset)).coerceIn(0, topPx))
     }.fillMaxWidth().background(bg).padding(vertical = 8.dp)) { content() }
-}
-
-/** Tug'ilgan kun: sana tanlash, yilni ko'rsatmaslik va o'chirish. Kim ko'rishi - Maxfiylik sozlamalarida. */
-@Composable
-fun BirthdateDialog(current: TdApi.Birthdate?, close: () -> Unit, save: (TdApi.Birthdate?) -> Unit) {
-    val utc = java.util.TimeZone.getTimeZone("UTC")
-    val now = java.util.Calendar.getInstance(utc)
-    val init = current?.let { b -> java.util.Calendar.getInstance(utc).apply { clear(); set(if (b.year > 0) b.year else 2000, b.month - 1, b.day) }.timeInMillis }
-    val state = androidx.compose.material3.rememberDatePickerState(init, yearRange = 1900..now.get(java.util.Calendar.YEAR), selectableDates = object : androidx.compose.material3.SelectableDates {
-        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= now.timeInMillis
-    })
-    var year by remember { mutableStateOf(current?.year?.let { it > 0 } ?: true) }
-    androidx.compose.material3.DatePickerDialog(
-        close,
-        confirmButton = {
-            Button({
-                val c = java.util.Calendar.getInstance(utc).apply { timeInMillis = state.selectedDateMillis ?: return@Button }
-                save(TdApi.Birthdate(c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH) + 1, if (year) c.get(java.util.Calendar.YEAR) else 0))
-            }, ButtonDefaults.shapes(), enabled = state.selectedDateMillis != null) { Text(t(R.string.save)) }
-        },
-        dismissButton = {
-            Row {
-                if (current != null) TextButton({ save(null) }, ButtonDefaults.shapes()) { Text(t(R.string.remove), color = MaterialTheme.colorScheme.error) }
-                TextButton(close, ButtonDefaults.shapes()) { Text(t(R.string.cancel)) }
-            }
-        },
-    ) {
-        androidx.compose.material3.DatePicker(state, title = { Text(t(R.string.birthday), Modifier.padding(start = 24.dp, top = 16.dp)) })
-        Row(Modifier.fillMaxWidth().clickable { year = !year }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Checkbox(year, { year = it }); Text(t(R.string.show_birth_year))
-        }
-    }
 }
 
 private val DURATIONS get() = listOf(0 to t(R.string.forever), 3600 to t(R.string.n_1_hour), 8 * 3600 to t(R.string.n_8_hours), 86400 to t(R.string.n_1_day), 7 * 86400 to t(R.string.n_1_week))

@@ -1,5 +1,18 @@
 package uz.messa.app.ui.extra
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import uz.messa.app.ui.common.rememberMorph
+import kotlin.math.PI
+import kotlin.math.sin
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -82,49 +95,68 @@ object AppLock {
     }
 }
 
-/** PIN klaviaturasi: 4 raqam; xato bo'lsa silkinadi. */
+private enum class Pin { Typing, Wrong, Right }
+
+/**
+ * PIN klaviaturasi: 4 raqam. Har raqamda nuqta shaklga aylanib sakraydi, qulf belgisi aylanadi; xatoda qizarib silkinadi,
+ * to'g'ri bo'lsa nuqtalar to'lqinlanib qulf ochiladi. Shakl faqat o'ringa bog'liq: qaysi raqam terilgani bilinmaydi.
+ */
 @Composable
-fun PinPad(title: String, subtitle: String? = null, error: String? = null, onDone: (String) -> Boolean) {
+fun PinPad(title: String, subtitle: String? = null, error: String? = null, check: (String) -> Boolean = { true }, onDone: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
+    var phase by remember { mutableStateOf(Pin.Typing) }
+    var failed by remember { mutableStateOf(false) }
     val shake = remember { Animatable(0f) }
+    val wave = remember { Animatable(0f) }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var err by remember { mutableStateOf(error) }
+    val c = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
     fun press(d: String) {
-        if (pin.length >= 4) return
-        pin += d
-        if (pin.length == 4) {
-            val ok = onDone(pin)
-            if (!ok) {
-                haptic.performHapticFeedback(HapticFeedbackType.Reject)
-                err = error
-                scope.launch { for (x in listOf(24f, -24f, 16f, -16f, 8f, 0f)) shake.animateTo(x, MaterialTheme_motion) ; pin = "" }
-            } else pin = ""
+        if (pin.length >= 4 || phase != Pin.Typing) return
+        haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+        failed = false; pin += d
+        if (pin.length < 4) return
+        val full = pin; val ok = check(full)
+        scope.launch {
+            delay(140) // oxirgi nuqta ko'rinib ulgursin
+            if (ok) {
+                phase = Pin.Right; haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                wave.animateTo(1f, tween(320)); onDone(full); pin = ""; wave.snapTo(0f)
+            } else {
+                phase = Pin.Wrong; failed = true; haptic.performHapticFeedback(HapticFeedbackType.Reject)
+                for (x in listOf(24f, -24f, 16f, -16f, 8f, 0f)) shake.animateTo(x, tween(50))
+                // Nuqtalar oxiridan boshlab bittadan yo'qoladi
+                while (pin.isNotEmpty()) { pin = pin.dropLast(1); delay(45) }
+            }
+            phase = Pin.Typing
         }
     }
+    val badge by animateColorAsState(if (phase == Pin.Wrong) c.errorContainer else if (phase == Pin.Right) c.primary else c.primaryContainer, motion.fastEffectsSpec(), label = "badge")
+    val ink = if (phase == Pin.Wrong) c.onErrorContainer else if (phase == Pin.Right) c.onPrimary else c.onPrimaryContainer
+    val turn by animateFloatAsState(pin.length * 40f, motion.defaultSpatialSpec(), label = "turn")
+    val grow by animateFloatAsState(if (phase == Pin.Right) 1.18f else 1f + pin.length * .02f, motion.fastSpatialSpec(), label = "grow")
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) { Ic(R.drawable.ic_lock_fill, null, Modifier.size(40.dp), MaterialTheme.colorScheme.onPrimaryContainer) }
+        Box(Modifier.size(88.dp).graphicsLayer { scaleX = grow; scaleY = grow }, Alignment.Center) {
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn }.clip(rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Sunny, phase == Pin.Right)).background(badge))
+            Ic(if (phase == Pin.Right) R.drawable.ic_lock_open else R.drawable.ic_lock_fill, null, Modifier.size(40.dp), ink)
+        }
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
-        if (subtitle != null) Text(subtitle, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        Row(Modifier.padding(vertical = 28.dp).offset { IntOffset(shake.value.roundToInt(), 0) }, Arrangement.spacedBy(18.dp)) {
-            repeat(4) { i ->
-                val on = i < pin.length
-                Box(Modifier.size(18.dp).clip(if (on) MaterialShapes.Cookie4Sided.toShape() else CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest))
-            }
+        if (subtitle != null) Text(subtitle, Modifier.padding(top = 6.dp), color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+        Row(Modifier.padding(top = 24.dp).offset { IntOffset(shake.value.roundToInt(), 0) }, Arrangement.spacedBy(8.dp)) {
+            repeat(4) { i -> PinDot(i, i < pin.length, phase == Pin.Wrong) { wave.value } }
         }
-        if (err != null && pin.isEmpty() && shake.value != 0f) Text(err!!, color = MaterialTheme.colorScheme.error)
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<")
+        // Joy oldindan band: xato matni chiqqanda klaviatura siljimaydi
+        Box(Modifier.height(36.dp), Alignment.Center) { androidx.compose.animation.AnimatedVisibility(failed && error != null) { Text(error.orEmpty(), color = c.error, style = MaterialTheme.typography.bodyMediumEmphasized) } }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            keys.chunked(3).forEach { row ->
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<").chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { k ->
                         when (k) {
                             "" -> Spacer(Modifier.size(76.dp))
-                            "<" -> Surface({ if (pin.isNotEmpty()) pin = pin.dropLast(1) }, Modifier.size(76.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent) { Box(contentAlignment = Alignment.Center) { Ic(R.drawable.ic_arrow_back, t(R.string.delete)) } }
-                            else -> Surface({ haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap); press(k) }, Modifier.size(76.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                Box(contentAlignment = Alignment.Center) { Text(k, style = MaterialTheme.typography.headlineMediumEmphasized) }
-                            }
+                            "<" -> PinKey({ if (phase == Pin.Typing && pin.isNotEmpty()) { haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap); pin = pin.dropLast(1) } }, plain = true) { Ic(R.drawable.ic_arrow_back, t(R.string.delete)) }
+                            else -> PinKey({ press(k) }) { Text(k, style = MaterialTheme.typography.headlineMediumEmphasized) }
                         }
                     }
                 }
@@ -133,14 +165,44 @@ fun PinPad(title: String, subtitle: String? = null, error: String? = null, onDon
     }
 }
 
-private val MaterialTheme_motion = androidx.compose.animation.core.tween<Float>(45)
+private val DOTS = listOf(MaterialShapes.Cookie4Sided, MaterialShapes.Sunny, MaterialShapes.Clover4Leaf, MaterialShapes.Cookie6Sided)
+
+@Composable
+private fun PinDot(i: Int, on: Boolean, wrong: Boolean, wave: () -> Float) {
+    val c = MaterialTheme.colorScheme
+    val pop by animateFloatAsState(if (on) 1f else .42f, if (on) spring(dampingRatio = .4f, stiffness = 500f) else MaterialTheme.motionScheme.fastSpatialSpec(), label = "pop")
+    val spin by animateFloatAsState(if (on) 0f else -120f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spin")
+    val color by animateColorAsState(if (!on) c.outlineVariant else if (wrong) c.error else c.primary, MaterialTheme.motionScheme.fastEffectsSpec(), label = "dot")
+    Box(
+        Modifier.size(32.dp).graphicsLayer {
+            // To'lqin nuqtalar bo'ylab chapdan o'ngga o'tadi
+            val p = ((wave() * 2.2f - i * .4f)).coerceIn(0f, 1f)
+            translationY = -sin(p * PI.toFloat()) * 14.dp.toPx(); scaleX = pop; scaleY = pop; rotationZ = spin
+        }.clip(rememberMorph(MaterialShapes.Circle, DOTS[i], on)).background(color),
+    )
+}
+
+/** Raqam tugmasi: bosilganda doiradan gulga aylanib kichrayadi, tez bosilsa ham ko'rinib ulguradi. */
+@Composable
+private fun PinKey(click: () -> Unit, plain: Boolean = false, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    var down by remember { mutableStateOf(false) }
+    LaunchedEffect(source) { source.interactions.collectLatest { if (it is PressInteraction.Press) down = true else { delay(110); down = false } } }
+    val scale by animateFloatAsState(if (down) .9f else 1f, spring(dampingRatio = .45f, stiffness = 700f), label = "key")
+    val bg by animateColorAsState(if (down) c.secondaryContainer else if (plain) c.surface.copy(alpha = 0f) else c.surfaceContainerHigh, MaterialTheme.motionScheme.fastEffectsSpec(), label = "keyColor")
+    Box(
+        Modifier.size(76.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(rememberMorph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided, down)).background(bg)
+            .clickable(source, null, role = androidx.compose.ui.semantics.Role.Button, onClick = click), Alignment.Center,
+    ) { content() }
+}
 
 /** Qulf ekrani: to'g'ri PIN kiritilguncha ilovani yopib turadi. */
 @Composable
 fun LockScreen() {
     val s = LocalSettings.current
     Surface(Modifier.fillMaxSize()) {
-        PinPad(t(R.string.enter_passcode), error = t(R.string.wrong_passcode)) { pin -> (AppLock.hash(pin) == s.passcode).also { if (it) AppLock.locked.value = false } }
+        PinPad(t(R.string.enter_passcode), error = t(R.string.wrong_passcode), check = { AppLock.hash(it) == s.passcode }) { AppLock.locked.value = false }
     }
 }
 
@@ -153,9 +215,9 @@ fun PasscodeScreen() {
     var step by remember { mutableIntStateOf(0) }
     var first by remember { mutableStateOf("") }
     when (step) {
-        1 -> { PinPad(t(R.string.new_passcode), t(R.string.passcode_hint)) { first = it; step = 2; true }; return }
-        2 -> { PinPad(t(R.string.repeat_passcode), error = t(R.string.passcodes_differ)) { p -> (p == first).also { ok -> if (ok) { app.prefs.update { x -> x.copy(passcode = AppLock.hash(p)) }; AppLock.locked.value = false; step = 0 } } }; return }
-        3 -> { PinPad(t(R.string.enter_passcode), error = t(R.string.wrong_passcode)) { p -> (AppLock.hash(p) == s.passcode).also { ok -> if (ok) { app.prefs.update { x -> x.copy(passcode = "") }; step = 0 } } }; return }
+        1 -> { PinPad(t(R.string.new_passcode), t(R.string.passcode_hint)) { first = it; step = 2 }; return }
+        2 -> { PinPad(t(R.string.repeat_passcode), error = t(R.string.passcodes_differ), check = { it == first }) { p -> app.prefs.update { x -> x.copy(passcode = AppLock.hash(p)) }; AppLock.locked.value = false; step = 0 }; return }
+        3 -> { PinPad(t(R.string.enter_passcode), error = t(R.string.wrong_passcode), check = { AppLock.hash(it) == s.passcode }) { app.prefs.update { x -> x.copy(passcode = "") }; step = 0 }; return }
     }
     Page(t(R.string.passcode_lock)) {
         uz.messa.app.ui.common.Note(t(R.string.passcode_about))

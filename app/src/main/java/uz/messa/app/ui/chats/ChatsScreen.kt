@@ -297,15 +297,10 @@ private fun NewMenu(open: Boolean, set: (Boolean) -> Unit) {
     val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            val video = context.contentResolver.getType(uri)?.startsWith("video") == true
-            copyToCache(context, uri)?.let { nav.go(Route.StoryPost(it.path, video)) }
-        }
-    }
+    val pick = uz.messa.app.ui.stories.rememberStoryPicker()
     data class A(val t: String, val i: Int, val f: () -> Unit)
     val actions = listOf(
-        A(t(R.string.story_2), R.drawable.ic_amp_stories) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        A(t(R.string.story_2), R.drawable.ic_amp_stories) { pick() },
         A(t(R.string.channel_2), R.drawable.ic_campaign) { nav.go(Route.NewGroup(true)) },
         A(t(R.string.group_2), R.drawable.ic_group_add) { nav.go(Route.NewGroup(false)) },
         A(t(R.string.secret_chat), R.drawable.ic_lock) { nav.go(Route.PickContact(true)) },
@@ -360,18 +355,13 @@ private fun StoriesRow() {
         app.store.activeStories.values.filter { it.list is TdApi.StoryListMain && it.order != 0L && it.chatId != my }.sortedByDescending { it.order }
     }
     val mine = app.store.activeStories[my]
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            val video = context.contentResolver.getType(uri)?.startsWith("video") == true
-            copyToCache(context, uri)?.let { nav.go(Route.StoryPost(it.path, video)) }
-        }
-    }
+    val pick = uz.messa.app.ui.stories.rememberStoryPicker()
     val flower = uz.messa.app.ui.common.Flower.toShape()
     LazyRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item("me") {
             StoryBubble(t(R.string.my_story), mine != null, mine?.let { s -> s.stories.any { it.storyId > s.maxReadStoryId } } == true, flower, {
-                if (mine != null) nav.go(Route.StoryViewer(my)) else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            }, badge = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { UserAvatar(app.store.me, 56.dp, shape = flower) }
+                if (mine != null) nav.go(Route.StoryViewer(my)) else pick()
+            }, badge = { pick() }) { UserAvatar(app.store.me, 56.dp, shape = flower) }
         }
         items(items, { it.chatId }) { s ->
             val chat = app.store.chats[s.chatId]

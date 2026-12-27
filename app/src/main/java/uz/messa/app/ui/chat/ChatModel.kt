@@ -330,6 +330,7 @@ class ChatModel(val chatId: Long, val topicId: Int, private val startAt: Long) :
     fun sendVoice(r: Recording) = post(TdApi.InputMessageVoiceNote(TdApi.InputVoiceNote(TdApi.InputFileLocal(r.file.path), r.seconds, r.waveform), null, null))
     fun sendSticker(s: TdApi.Sticker) = post(TdApi.InputMessageSticker(TdApi.InputSticker(TdApi.InputFileId(s.sticker.id), null, s.width, s.height), s.emoji))
     fun sendGif(a: TdApi.Animation) = post(TdApi.InputMessageAnimation(TdApi.InputAnimation(TdApi.InputFileId(a.animation.id), null, IntArray(0), a.duration, a.width, a.height), null, false, false))
+    fun sendVenue(v: TdApi.Venue) = post(TdApi.InputMessageVenue(v))
     fun sendLocation(lat: Double, lon: Double) = post(TdApi.InputMessageLocation(TdApi.Location(lat, lon, 0.0)))
     fun sendPoll(q: String, options: List<String>, anonymous: Boolean, multi: Boolean) = post(
         TdApi.InputMessagePoll(
