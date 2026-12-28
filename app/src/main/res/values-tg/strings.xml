@@ -956,7 +956,7 @@
     <string name="on_roaming">Дар роуминг</string>
     <string name="on_wifi">Тавассути Wi-Fi</string>
     <string name="open_24_7">Шабонарӯзӣ кушода</string>
-    <string name="passcode_about">Ҳангоми кушодан рамзи 4-рақама пурсида мешавад. Агар фаромӯш кунед, бояд барномаро аз нав насб кунед.</string>
+    <string name="passcode_about">Ҳангоми кушодан рамзи 4-рақама пурсида мешавад. Агар фаромӯш кунед, бояд барномаро аз нав насб кунед. Нишонаи қулф дар болои чатҳо барномаро фавран қулф мекунад.</string>
     <string name="passcode_hint">4 рақам</string>
     <string name="passcode_lock">Қулф бо рамз</string>
     <string name="passcodes_differ">Рамзҳо мувофиқ нестанд</string>
@@ -1308,4 +1308,5 @@
     <string name="qr_nft">Тӯҳфаи NFT</string>
     <string name="qr_no_nft">Шумо ҳоло тӯҳфаи NFT надоред</string>
     <string name="qr_temporary">Пайванди муваққатӣ</string>
+    <string name="lock_now">Қулф кардани барнома</string>
 </resources>

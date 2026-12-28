@@ -244,24 +244,33 @@ private fun Header(connection: TdApi.ConnectionState, fraction: Float, search: (
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(MaterialShapes.Cookie9Sided.toShape()).clickable(onClick = profile)) { UserAvatar(me, 40.dp, shape = MaterialShapes.Cookie9Sided.toShape()) }
         Spacer(Modifier.width(12.dp))
-        val ready = connection is TdApi.ConnectionStateReady
-        AnimatedContent(ready, label = "title", transitionSpec = { (fadeIn() + scaleIn(initialScale = .9f)).togetherWith(fadeOut()) }) { ok ->
-            if (ok) Text("Messa", style = MaterialTheme.typography.headlineSmallEmphasized, color = MaterialTheme.colorScheme.primary)
-            else Row(verticalAlignment = Alignment.CenterVertically) {
-                LoadingIndicator(Modifier.size(28.dp))
-                Text(
-                    when (connection) { is TdApi.ConnectionStateWaitingForNetwork -> t(R.string.waiting_for_network); is TdApi.ConnectionStateUpdating -> t(R.string.updating); is TdApi.ConnectionStateConnectingToProxy -> t(R.string.proxy); else -> t(R.string.connecting) },
-                    Modifier.padding(start = 6.dp), style = MaterialTheme.typography.titleMediumEmphasized,
-                )
+        // Sarlavha qolgan joyni oladi: uzun holat matni tugmalarni siqib chiqarmaydi
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            val ready = connection is TdApi.ConnectionStateReady
+            AnimatedContent(ready, label = "title", transitionSpec = { (fadeIn() + scaleIn(initialScale = .9f)).togetherWith(fadeOut()) }) { ok ->
+                if (ok) Text("Messa", style = MaterialTheme.typography.headlineSmallEmphasized, color = MaterialTheme.colorScheme.primary)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    LoadingIndicator(Modifier.size(28.dp))
+                    Text(
+                        when (connection) { is TdApi.ConnectionStateWaitingForNetwork -> t(R.string.waiting_for_network); is TdApi.ConnectionStateUpdating -> t(R.string.updating); is TdApi.ConnectionStateConnectingToProxy -> t(R.string.proxy); else -> t(R.string.connecting) },
+                        Modifier.padding(start = 6.dp), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // Yig'ilganda hikoyalar sarlavha yonida kichik dastaga aylanadi
+            val rev by app.store.storyRevision.collectAsState()
+            val top = remember(rev) { app.store.activeStories.values.filter { it.list is TdApi.StoryListMain && it.order != 0L && it.chatId != app.store.selfId }.sortedByDescending { it.order }.take(3) }
+            if (fraction > .55f && top.isNotEmpty()) Box(Modifier.padding(start = 12.dp).graphicsLayer { alpha = ((fraction - .55f) / .45f).coerceIn(0f, 1f) }.clip(CircleShape).clickable { nav.go(Route.StoryViewer(top[0].chatId)) }.padding(4.dp)) {
+                top.forEachIndexed { i, s -> ChatAvatar(app.store.chats[s.chatId], 30.dp, Modifier.padding(start = (i * 18).dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)) }
             }
         }
-        // Yig'ilganda hikoyalar sarlavha yonida kichik dastaga aylanadi
-        val rev by app.store.storyRevision.collectAsState()
-        val top = remember(rev) { app.store.activeStories.values.filter { it.list is TdApi.StoryListMain && it.order != 0L && it.chatId != app.store.selfId }.sortedByDescending { it.order }.take(3) }
-        if (fraction > .55f && top.isNotEmpty()) Box(Modifier.padding(start = 12.dp).graphicsLayer { alpha = ((fraction - .55f) / .45f).coerceIn(0f, 1f) }.clip(CircleShape).clickable { nav.go(Route.StoryViewer(top[0].chatId)) }.padding(4.dp)) {
-            top.forEachIndexed { i, s -> ChatAvatar(app.store.chats[s.chatId], 30.dp, Modifier.padding(start = (i * 18).dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)) }
+        // PIN o'rnatilgan bo'lsa - ilovani shu yerning o'zida qulflash
+        val settings = uz.messa.app.ui.theme.LocalSettings.current
+        if (settings.passcode.isNotEmpty()) {
+            val haptic = LocalHapticFeedback.current
+            FilledTonalIconButton({ haptic.performHapticFeedback(HapticFeedbackType.Confirm); uz.messa.app.ui.extra.AppLock.lock(settings) }, IconButtonDefaults.shapes(), Modifier.size(48.dp)) { Ic(R.drawable.ic_lock, t(R.string.lock_now)) }
+            Spacer(Modifier.width(4.dp))
         }
-        Spacer(Modifier.weight(1f))
         FilledTonalIconButton(search, IconButtonDefaults.shapes(), Modifier.size(48.dp)) { Ic(R.drawable.ic_search, t(R.string.search)) }
     }
 }

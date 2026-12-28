@@ -318,8 +318,8 @@ fun ModalBottomSheet(
     val top = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest, Modifier.padding(top = top).then(modifier), sheetState,
-        sheetGesturesEnabled = sheetGesturesEnabled, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets, content = content,
-    )
+        sheetGesturesEnabled = sheetGesturesEnabled, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets,
+    ) { FixHonorBackInDialog(); content() }
 }
 
 /**

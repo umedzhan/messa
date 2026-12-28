@@ -1,6 +1,5 @@
 package uz.messa.app.ui
 
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.animation.slideIn
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -121,7 +120,7 @@ fun MessaNav(nav: NavModel) {
     val scenes = rememberSceneState(entries, strategies, onBack = back)
     val gesture = rememberNavigationEventState(scenes)
     NavigationBackHandler(scenes, gesture, onBackCompleted = back)
-    // MagicOS bitta barmoqli tizim gesture'ida ilovaga jarayon yubormaydi - shuning uchun o'zimizniki ham bor
+    // Ekran chetidan surish tizimniki (Honor'da fixHonorBack), ichkaridan surish - SwipeBack
     val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote && it !is Route.WebApp && it !is Route.Call && it !is Route.ProfilePhotos }
     SwipeBack(swipeable) {
         NavDisplay(scenes, gesture, transitionSpec = { push() }, popTransitionSpec = { pop() }, predictivePopTransitionSpec = { predictive(it) })
@@ -229,8 +228,6 @@ private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
         onDispose { d?.removeInput(input) }
     }
     val on by rememberUpdatedState(enabled)
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val bandPx = with(density) { 200.dp.toPx() }; val edgePx = with(density) { 32.dp.toPx() }
     // Ichki gorizontal scroll'lar (rasm slaydlari, sovg'alar qatori, LazyRow) nested scroll orqali bildiradi:
     // ular o'zi aylanayotgan bo'lsa gesture ularniki; chetiga yetib qolgan bo'lsa (o'ngga surilmaydi) - orqaga.
     val child = remember { ChildScroll() }
@@ -248,12 +245,6 @@ private fun SwipeBack(enabled: Boolean, content: @Composable () -> Unit) {
     }
     Box(
         Modifier.fillMaxSize()
-            // MagicOS chetdan surishni ilovaga jarayon bilan uzatmaydi (faqat oxirida "back"). Chap chetning bir bo'lagi
-            // tizimdan olinadi va u yerdan boshlangan surish ekranni barmoqqa ergashtiradi. Android chegarasi: 200dp.
-            .then(if (enabled) Modifier.systemGestureExclusion { c ->
-                val h = c.size.height.toFloat(); val band = bandPx; val top = (h * .62f - band / 2).coerceAtLeast(0f)
-                androidx.compose.ui.geometry.Rect(0f, top, edgePx, (top + band).coerceAtMost(h))
-            } else Modifier)
             .nestedScroll(connection).pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)

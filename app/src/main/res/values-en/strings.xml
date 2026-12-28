@@ -956,7 +956,7 @@
     <string name="on_roaming">When roaming</string>
     <string name="on_wifi">On Wi-Fi</string>
     <string name="open_24_7">Open 24/7</string>
-    <string name="passcode_about">Messa asks for a 4-digit passcode when opened. If you forget it you\'ll need to reinstall the app.</string>
+    <string name="passcode_about">Messa asks for a 4-digit passcode when opened. If you forget it you\'ll need to reinstall the app. The lock icon above your chats locks the app right away.</string>
     <string name="passcode_hint">4 digits</string>
     <string name="passcode_lock">Passcode lock</string>
     <string name="passcodes_differ">Passcodes don\'t match</string>
@@ -1308,4 +1308,5 @@
     <string name="qr_nft">NFT gift</string>
     <string name="qr_no_nft">You don\'t have any NFT gifts yet</string>
     <string name="qr_temporary">Temporary link</string>
+    <string name="lock_now">Lock the app</string>
 </resources>

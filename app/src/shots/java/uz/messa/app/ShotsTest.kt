@@ -51,7 +51,7 @@ class ShotsTest {
         repeat((ms / 100).toInt()) { rule.mainClock.advanceTimeBy(100); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(25) }
     }
 
-    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, pre: () -> Unit = {}, act: () -> Unit = {}) {
+    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, pin: String = "", pre: () -> Unit = {}, act: () -> Unit = {}) {
         rule.mainClock.autoAdvance = false
         Fake.install()
         if (look) Fake.profileColor()
@@ -59,7 +59,7 @@ class ShotsTest {
         pre()
         val nav = NavModel()
         route?.let { nav.go(it) }
-        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt(), compactChat = compact)
+        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt(), compactChat = compact, passcode = pin)
         rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } } }
         settle()
         if (tab != null) { rule.onAllNodes(hasText(tab))[0].performClick(); settle() }
@@ -207,6 +207,17 @@ class ShotsTest {
         rule.onNode(hasText(str(R.string.repeat_passcode))).assertDoesNotExist()
     }
     @Test fun pinError() = shot("pin_error", true, route = Route.Passcode) { rule.onNode(hasText(str(R.string.off))).performClick(); settle(); type("1234"); settle(); type("1235") }
+    private val lock get() = uz.messa.app.ui.extra.AppLock
+    /** PIN bo'lsa tepadagi tugma darhol qulflaydi, PIN bo'lmasa tugma yo'q. */
+    @Test fun lockButton() = shot("lock_button", pin = lock.hash("1234"), pre = { lock.locked.value = false }) {
+        org.junit.Assert.assertFalse(lock.locked.value); desc(R.string.lock_now); org.junit.Assert.assertTrue(lock.locked.value)
+    }
+    @Test fun lockButtonHidden() = shot("lock_none") { rule.onNode(hasContentDescription(str(R.string.lock_now))).assertDoesNotExist() }
+    /** Aloqa kutilayotganda uzun matn tugmalarni siqib chiqarmaydi (tor ekran, uzun matn). */
+    @Config(qualifiers = "en-w320dp-h700dp-xhdpi")
+    @Test fun lockButtonNarrow() = shot("lock_narrow", pin = lock.hash("1234"), pre = { uz.messa.app.MessaApp.instance.store.connection.value = TdApi.ConnectionStateWaitingForNetwork() }) {
+        for (d in listOf(R.string.lock_now, R.string.search)) org.junit.Assert.assertEquals(48f * rule.density.density, rule.onNode(hasContentDescription(str(d))).fetchSemanticsNode().size.width.toFloat(), 1f)
+    }
     @Test fun passcode() = shot("passcode", route = Route.Passcode)
     @Test fun twoStep() = shot("twostep", route = Route.TwoStep)
     @Test fun autoDl() = shot("autodl", route = Route.AutoDownload)

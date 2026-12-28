@@ -956,7 +956,7 @@
     <string name="on_roaming">Roumingda</string>
     <string name="on_wifi">Wi-Fi orqali</string>
     <string name="open_24_7">Kun-u tun oçiq</string>
-    <string name="passcode_about">Ilova oçilganda 4 xonali PIN-kod söraladi. Kod unutilsa, ilovani qayta örnatiş kerak böladi.</string>
+    <string name="passcode_about">Ilova oçilganda 4 xonali PIN-kod söraladi. Kod unutilsa, ilovani qayta örnatiş kerak böladi. Çatlar tepasidagi qulf belgisi ilovani darhol qulflaydi.</string>
     <string name="passcode_hint">4 ta raqam</string>
     <string name="passcode_lock">PIN-kod bilan qulflaş</string>
     <string name="passcodes_differ">PIN-kodlar mos emas</string>
@@ -1308,4 +1308,5 @@
     <string name="qr_nft">NFT sovğa</string>
     <string name="qr_no_nft">Sizda hali NFT sovğa yöq</string>
     <string name="qr_temporary">Vaqtinçalik havola</string>
+    <string name="lock_now">Ilovani qulflaş</string>
 </resources>

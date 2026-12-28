@@ -87,6 +87,9 @@ object AppLock {
 
     fun hash(pin: String): String = MessageDigest.getInstance("SHA-256").digest("messa-lock:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /** Qo'lda qulflash (chatlar tepasidagi qulf tugmasi). PIN yo'q bo'lsa hech narsa qilmaydi. */
+    fun lock(s: Settings) { if (s.passcode.isNotEmpty()) locked.value = true }
+
     fun onStop() { stoppedAt = SystemClock.elapsedRealtime() }
 
     /** Faqat qulflaydi; ochish - to'g'ri PIN orqali. PIN yo'qligida [locked] e'tiborga olinmaydi. */

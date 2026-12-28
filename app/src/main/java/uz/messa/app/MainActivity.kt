@@ -35,6 +35,7 @@ import uz.messa.app.ui.auth.AuthFlow
 import uz.messa.app.ui.common.LinkOpener
 import uz.messa.app.ui.common.Link
 import uz.messa.app.ui.common.LoadingBox
+import uz.messa.app.ui.common.fixHonorBack
 import uz.messa.app.ui.theme.MessaTheme
 
 class MainActivity : ComponentActivity() {
@@ -50,6 +51,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent { Root() }
     }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); window.fixHonorBack() }
 
     override fun onStart() { super.onStart(); uz.messa.app.ui.extra.AppLock.onStart(messa.prefs.settings.value) }
     override fun onStop() { super.onStop(); uz.messa.app.ui.extra.AppLock.onStop() }
