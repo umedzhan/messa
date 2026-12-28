@@ -325,18 +325,22 @@ fun ModalBottomSheet(
 /**
  * O'ng chetdan chapga surish tizimda "orqaga" degani: gorizontal qator yoki sahifani surganda ekran yopilib ketardi.
  * Shu elementning o'ng cheti tizimdan olinadi. Android bir chetda jami 200dp gacha ruxsat beradi, [band] shundan ulush.
+ * [left] - chap chetdan olinadigan balandlik (qatorlari ikkala chetdan suriladigan ro'yxat uchun).
  */
 @Composable
-fun Modifier.edgeSwipe(state: androidx.compose.foundation.gestures.ScrollableState, band: androidx.compose.ui.unit.Dp = 200.dp): Modifier {
+fun Modifier.edgeSwipe(state: androidx.compose.foundation.gestures.ScrollableState, band: androidx.compose.ui.unit.Dp = 200.dp, left: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
     val can by remember(state) { androidx.compose.runtime.derivedStateOf { state.canScrollForward || state.canScrollBackward } }
-    if (!can) return this
+    if (!can && left == 0.dp) return this
     val density = androidx.compose.ui.platform.LocalDensity.current
     val edge = with(density) { 40.dp.toPx() }; val b = with(density) { band.toPx() }
-    return systemGestureExclusion { c ->
+    fun strip(c: androidx.compose.ui.layout.LayoutCoordinates, b: Float, right: Boolean): androidx.compose.ui.geometry.Rect {
         val w = c.size.width.toFloat(); val h = c.size.height.toFloat()
         val top = if (h <= b) 0f else (h * .62f - b / 2).coerceIn(0f, h - b)
-        androidx.compose.ui.geometry.Rect((w - edge).coerceAtLeast(0f), top, w, minOf(h, top + b))
+        return androidx.compose.ui.geometry.Rect(if (right) (w - edge).coerceAtLeast(0f) else 0f, top, if (right) w else minOf(w, edge), minOf(h, top + b))
     }
+    val l = with(density) { left.toPx() }
+    val m = systemGestureExclusion { strip(it, b, true) }
+    return if (l > 0f) m.systemGestureExclusion { strip(it, l, false) } else m
 }
 
 /** Gorizontal aylanadigan qator, o'ng chetidan ham suriladi ([edgeSwipe]). */

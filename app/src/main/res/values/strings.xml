@@ -1057,7 +1057,6 @@
     <string name="status_short">Status</string>
     <string name="photo_short">Rasm</string>
     <string name="search_settings">Sozlamalardan qidiriş</string>
-    <string name="qr_about">Bu kodni skanerlagan kişi siz bilan çat oça oladi.</string>
     <string name="gifts">Sovğalar</string>
     <string name="my_stories_empty">Profilingizga saqlangan hikoyalar şu yerda körinadi.</string>
     <string name="my_archive_empty">Hikoyalaringiz 24 soatdan keyin şu yerga tuşadi. Ularni faqat siz körasiz.</string>
@@ -1295,4 +1294,18 @@
     <string name="rotate">Buriş</string>
     <string name="crop_hint">Suriş va ikki barmoq bilan kattalaştiriş mumkin</string>
     <string name="set_photo">Rasmni qöyiş</string>
+    <string name="pause">Pauza</string>
+    <string name="back_10">10 soniya orqaga</string>
+    <string name="forward_10">10 soniya oldinga</string>
+    <string name="small_window">Kiçik oyna</string>
+    <string name="playback_speed">Ijro tezligi</string>
+    <string name="speed_and_quality">Tezlik va sifat</string>
+    <string name="video_quality">Sifat</string>
+    <string name="original_quality">Asl</string>
+    <string name="video_position">Video vaqti</string>
+    <string name="video_failed">Videoni oçib bölmadi</string>
+    <string name="retry_2">Qayta uriniş</string>
+    <string name="qr_nft">NFT sovğa</string>
+    <string name="qr_no_nft">Sizda hali NFT sovğa yöq</string>
+    <string name="qr_temporary">Vaqtinçalik havola</string>
 </resources>

@@ -8,7 +8,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -142,7 +141,7 @@ fun ProfilePhotosScreen(chatId: Long) {
                         } else ZoomImage(p.sizes.lastOrNull()?.photo, p.minithumbnail, { zoomed = it }) { ui = !ui }
                     }
                     // Sahifa ko'rsatkichi (yuqorida chiziqchalar)
-                    AnimatedVisibility(ui, Modifier.align(Alignment.TopCenter)) {
+                    SlideBar(ui, top = true, Modifier.align(Alignment.TopCenter)) {
                         Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .45f)).statusBarsPadding()) {
                             if (l.size > 1) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(4.dp)) {
                                 l.indices.take(30).forEach { i -> Box(Modifier.weight(1f).height(3.dp).background(Color.White.copy(alpha = if (i == state.currentPage) 1f else .35f), MaterialTheme.shapes.small)) }

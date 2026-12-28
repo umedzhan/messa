@@ -43,12 +43,14 @@ import uz.messa.app.ui.common.rememberTdFile
 import java.io.File
 import java.util.zip.GZIPInputStream
 
+internal fun videoItem(path: String): MediaItem = MediaItem.fromUri(if (path.startsWith("td:") || path.startsWith("content:")) android.net.Uri.parse(path) else android.net.Uri.fromFile(File(path)))
+
 @Composable
-fun rememberVideoPlayer(path: String, loop: Boolean, muted: Boolean, autoplay: Boolean = true): ExoPlayer {
+fun rememberVideoPlayer(path: String, loop: Boolean, muted: Boolean, autoplay: Boolean = true, resume: Long = 0): ExoPlayer {
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context, mediaSources(context)).build().apply {
-            setMediaItem(MediaItem.fromUri(if (path.startsWith("td:") || path.startsWith("content:")) android.net.Uri.parse(path) else android.net.Uri.fromFile(File(path))))
+            setMediaItem(videoItem(path), resume)
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (muted) 0f else 1f
             playWhenReady = autoplay

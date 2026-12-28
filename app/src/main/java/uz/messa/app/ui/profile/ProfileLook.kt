@@ -149,19 +149,23 @@ fun ProfileBackdrop(look: ProfileLook, modifier: Modifier, centerY: Dp = 120.dp,
 /** Profil sahifasi foni butun ekran bo'ylab; ustidagi sarlavha va bo'lim nomlari [onColor] rangida. */
 @Composable
 fun ProfileScreenBackground(look: ProfileLook?, centerY: Dp, shift: () -> Float, content: @Composable () -> Unit) {
-    // Holat paneli belgilari fonga mos (oq fon - qora belgilar va aksincha)
+    StatusBarIcons(look?.onColor()?.let { it.luminance() < .5f })
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (look != null) ProfileBackdrop(look, Modifier.fillMaxSize(), centerY, shift)
+        androidx.compose.runtime.CompositionLocalProvider(uz.messa.app.ui.common.LocalSectionColor provides (look?.onColor() ?: Color.Unspecified)) { content() }
+    }
+}
+
+/** Holat paneli belgilari fonga mos: true - och fon uchun qora belgilar, null - o'zgarmaydi. Chiqishda avvalgisi qaytadi. */
+@Composable
+fun StatusBarIcons(lightIcons: Boolean?) {
     val view = androidx.compose.ui.platform.LocalView.current
-    val lightIcons = look?.onColor()?.let { it.luminance() < .5f }
     androidx.compose.runtime.DisposableEffect(lightIcons) {
         val w = (view.context as? android.app.Activity)?.window
         val ctl = w?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
         val before = ctl?.isAppearanceLightStatusBars
         if (lightIcons != null) ctl?.isAppearanceLightStatusBars = lightIcons
         onDispose { if (before != null) ctl.isAppearanceLightStatusBars = before }
-    }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (look != null) ProfileBackdrop(look, Modifier.fillMaxSize(), centerY, shift)
-        androidx.compose.runtime.CompositionLocalProvider(uz.messa.app.ui.common.LocalSectionColor provides (look?.onColor() ?: Color.Unspecified)) { content() }
     }
 }
 

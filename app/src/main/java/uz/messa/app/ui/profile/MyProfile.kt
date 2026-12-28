@@ -119,7 +119,6 @@ fun MyProfileScreen() {
     storeRevision()
     val me = app.store.me ?: return
     var sheet by remember { mutableStateOf(false) }
-    var qr by remember { mutableStateOf(false) }
     var birth by remember { mutableStateOf(false) }
     var infoV by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -154,7 +153,7 @@ fun MyProfileScreen() {
                     },
                     navigationIcon = { BackButton { nav.back() } },
                     actions = {
-                        IcButton(R.drawable.ic_qr_code_2, t(R.string.qr_code)) { qr = true }
+                        IcButton(R.drawable.ic_qr_code_2, t(R.string.qr_code)) { nav.go(Route.MyQr) }
                         IcButton(R.drawable.ic_edit, t(R.string.edit)) { nav.go(Route.EditProfile) }
                     },
                     scrollBehavior = sb,
@@ -233,7 +232,6 @@ fun MyProfileScreen() {
         }
     }
     if (sheet) EmojiStatusSheet(status) { sheet = false }
-    if (qr) uz.messa.app.ui.settings.MyQrSheet { qr = false }
     if (birth) uz.messa.app.ui.common.BirthdateSheet(info?.birthdate, { birth = false }) { d ->
         birth = false
         scope.launch { try { app.td.send(TdApi.SetBirthdate(d)); infoV++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } }

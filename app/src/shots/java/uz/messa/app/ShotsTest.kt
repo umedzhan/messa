@@ -1,5 +1,7 @@
 package uz.messa.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
@@ -270,6 +272,81 @@ class ShotsTest {
         org.junit.Assert.assertEquals(640, o.width); org.junit.Assert.assertEquals(640, o.height)
         org.junit.Assert.assertTrue(android.graphics.Color.blue(o.getPixel(320, 320)) > 245); org.junit.Assert.assertTrue(android.graphics.Color.blue(o.getPixel(3, 3)) < 230)
     }
+    private fun video(name: String, s: uz.messa.app.ui.media.VideoUi, ui: Boolean = true, drag: Float? = null, skip: Int = 0, fast: Boolean = false) {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF6A8F7A))) {
+            uz.messa.app.ui.media.VideoOverlay(s, ui, drag, skip, fast, "Bugungi öyindan eng yaxşi lahzalar. Tölan yozuv kanalda, havolasi pastda qoldirildi, albatta köring", true, {}, {}, {}, {}, {}, {}, {}, {})
+        } } }
+        settle(800); save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), name)
+    }
+    private val vid = uz.messa.app.ui.media.VideoUi(playing = true, pos = 83_000, dur = 245_000, buffered = 150_000)
+    @Test fun vpPlay() = video("vp_play", vid)
+    @Test fun vpWait() = video("vp_wait", vid.copy(playing = false, waiting = true, muted = true, speed = 1.5f))
+    @Test fun vpDrag() = video("vp_drag", vid, drag = .72f)
+    @Test fun vpSkip() = video("vp_skip", vid, ui = false, skip = 20, fast = true)
+    @Test fun vpEnd() = video("vp_end", vid.copy(playing = false, ended = true, pos = 245_000, buffered = 245_000))
+    @Test fun vpFail() = video("vp_fail", vid.copy(playing = false, failed = true))
+    /** QR oynasi rasmidan kodni skanerdek o'qiymiz: bezak o'qilishiga xalaqit bermasin. */
+    private fun qr(name: String, style: String, dark: Boolean = false) {
+        MessaApp.instance.getSharedPreferences("qr", 0).edit().putString("style", style).commit()
+        shot(name, dark, route = Route.MyQr, pre = { Fake.qr() }) { settle(1200) }
+        scan(android.graphics.BitmapFactory.decodeFile("build/shots/$name.png"))
+    }
+    private fun scan(b: Bitmap) {
+        val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        val r = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(b.width, b.height, px))), mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true))
+        org.junit.Assert.assertEquals("https://t.me/jasur", r.text)
+    }
+    /** Bezak bosilsa eslab qolinadi; ulashilgan rasmda kod o'qiladi va pastki panel yo'q. */
+    @Test fun qrShare() {
+        MessaApp.instance.getSharedPreferences("qr", 0).edit().clear().commit()
+        val f = java.io.File(MessaApp.instance.cacheDir, "cam/messa_qr.png").apply { delete() }
+        shot("qr_share_screen", route = Route.MyQr, pre = { Fake.qr() }) {
+            settle(1000); rule.onNode(androidx.compose.ui.test.hasContentDescription("🐥")).performClick(); settle(1500)
+            org.junit.Assert.assertEquals("t:🐥", MessaApp.instance.getSharedPreferences("qr", 0).getString("style", ""))
+            // Test muhiti faqat rasm so'ralganda chizadi: ulashishdan oldin kadr chizilgan bo'lsin
+            rule.onAllNodes(isRoot())[0].captureToImage()
+            tap(str(R.string.share)); settle(2500)
+        }
+        org.junit.Assert.assertTrue("rasm saqlanmadi: ${org.robolectric.shadows.ShadowLog.getLogsForTag("Qr").map { android.util.Log.getStackTraceString(it.throwable).take(900) }}", f.exists())
+        val b = android.graphics.BitmapFactory.decodeFile(f.path); save(b, "qr_shared"); scan(b)
+        org.junit.Assert.assertTrue("panel ham tushgan: ${b.width}x${b.height}", b.height < 1300)
+    }
+    @Test fun qrPlain() = qr("qr_plain", "")
+    @Test fun qrPlainDark() = qr("qr_plain_dark", "", true)
+    @Test fun qrTheme() = qr("qr_theme", "t:🐥")
+    @Test fun qrThemeDark() = qr("qr_theme_dark", "t:💜", true)
+    @Test fun qrGift() = qr("qr_gift", "g:9")
+    @Test fun qrEmoji() = qr("qr_emoji", "e:302")
+    /** Haqiqiy oyna: bosish, ikki marta bosish, ozgina va ko'p surish. */
+    @Test fun vpScreen() {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        val f = TdApi.File(910, 1, 1, TdApi.LocalFile("/yoq.mp4", true, false, false, true, 0, 1, 1), TdApi.RemoteFile("v", "v", false, true, 1))
+        val m = Fake.msg(2, 77, 2, TdApi.MessageVideo().apply { video = TdApi.Video(120, 1280, 720, "", "video/mp4", false, true, null, null, f); caption = TdApi.FormattedText("Izoh", emptyArray()) }, 60)
+        MessaApp.instance.td.stub = { q -> when (q) { is TdApi.GetMessage -> m; is TdApi.SearchChatMessages -> TdApi.FoundChatMessages(1, arrayOf(m), 0); is TdApi.GetFile -> f; else -> null } }
+        val nav = NavModel().apply { go(Route.Media(2, 77)) }
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } }
+        settle()
+        rule.onNode(hasText("Izoh")).assertExists(); save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), "vp_screen")
+        fun box() = rule.onAllNodes(isRoot())[0]
+        fun pull(k: Float) { box().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * .5f, height * .25f)) }; repeat(10) { box().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, height * k / 10), 40) }; rule.mainClock.advanceTimeByFrame() }; box().performTouchInput { advanceEventTime(300); up() }; settle(900) }
+        // Sarlavha faqat tepaga, izoh faqat pastga siljiydi, yon tomonga qimirlamaydi
+        fun at(s: String) = rule.onAllNodes(hasText(s)).fetchSemanticsNodes().firstOrNull()?.positionInRoot
+        val name = "Dilnoza Karimova"; val h0 = at(name)!!; val c0 = at("Izoh")!!
+        box().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .5f, height * .25f)) }
+        val hs = mutableListOf<androidx.compose.ui.geometry.Offset>(); val cs = mutableListOf<androidx.compose.ui.geometry.Offset>()
+        repeat(60) { rule.mainClock.advanceTimeByFrame(); at(name)?.let { hs += it }; at("Izoh")?.let { cs += it } }
+        org.junit.Assert.assertTrue("sarlavha: $hs", hs.all { it.x == h0.x && it.y <= h0.y } && hs.any { it.y < h0.y - 10 })
+        org.junit.Assert.assertTrue("izoh: $cs", cs.all { it.x == c0.x && it.y >= c0.y } && cs.any { it.y > c0.y + 10 })
+        settle(900)
+        rule.onNode(hasText("Izoh")).assertDoesNotExist()
+        box().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .5f, height * .25f)) }; settle(900)
+        rule.onNode(hasText("Izoh")).assertExists()
+        pull(.08f); org.junit.Assert.assertEquals("ozgina surish yopmaydi", 2, nav.stack.size)
+        pull(.4f); org.junit.Assert.assertEquals("surib yopilmadi", 1, nav.stack.size)
+    }
     /** Chat qatori: surib ushlab turilganda joyida qoladi, to'xtab qo'yib yuborilganda otilib ketmaydi. */
     @Test fun swipeHold() {
         rule.mainClock.autoAdvance = false
@@ -300,6 +377,50 @@ class ShotsTest {
         }
         org.junit.Assert.assertEquals(0, ran)
     }
+    /** Boshqa chat surilsa, oldin ochilgani joyiga qaytadi, yangisi ochiq qoladi. */
+    @Test fun folderOneOpen() {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { val nav = androidx.compose.runtime.remember { NavModel() }; CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } }
+        settle()
+        val box = rule.onAllNodes(isRoot())[0]
+        fun node(s: String) = rule.onAllNodes(hasText(s, true)).fetchSemanticsNodes().first()
+        fun x(s: String) = node(s).positionInRoot.x
+        fun swipe(s: String, dir: Int) { val y = node(s).boundsInRoot.center.y; box.performTouchInput { down(androidx.compose.ui.geometry.Offset(if (dir < 0) width - 20f else 20f, y)) }; repeat(20) { box.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(dir * 12f, 0f), 30) }; rule.mainClock.advanceTimeByFrame() }; box.performTouchInput { advanceEventTime(200); up() }; settle(1200) }
+        val a = "Bobur Toshmatov"; val b = "Madina Yusupova"; val x0 = x(a)
+        swipe(a, -1); save(box.captureToImage().asAndroidBitmap(), "one_open"); org.junit.Assert.assertTrue("ochilmadi x0=$x0 x=${x(a)} hammasi=${rule.onAllNodes(hasText(a, true)).fetchSemanticsNodes().map { it.boundsInRoot }} eni=${box.fetchSemanticsNode().size}", x(a) < x0 - 50)
+        swipe(b, 1); org.junit.Assert.assertEquals("oldingisi yopilmadi", x0, x(a), .5f); org.junit.Assert.assertTrue("yangisi ochilmadi", x(b) > x0 + 50)
+        swipe(a, -1); org.junit.Assert.assertEquals(x0, x(b), .5f); org.junit.Assert.assertTrue(x(a) < x0 - 50)
+    }
+    /** Chatlar oynasi: [start] ulushdan boshlab surish, har qadamdan keyin papka almashmaganini tekshirish. */
+    private fun folderStays(start: Float, dir: Int, hold: Long) {
+        rule.mainClock.autoAdvance = false
+        Fake.install()
+        rule.setContent { MessaTheme(Settings(loaded = true, dynamicColor = false)) { CompositionLocalProvider(LocalNav provides NavModel()) { MessaNav(androidx.compose.runtime.remember { NavModel() }) } } }
+        settle()
+        val box = rule.onAllNodes(isRoot())[0]
+        // Sahifa siljisa, u bilan birga suriladigan qo'shni (surilmagan) qatordan ko'rinadi
+        fun other() = rule.onAllNodes(hasText("Madina Yusupova", true)).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x
+        val y = rule.onAllNodes(hasText("Bobur Toshmatov", true)).fetchSemanticsNodes().first().boundsInRoot.center.y
+        val x0 = other()!!; val seen = mutableListOf<Float?>()
+        fun step(dx: Float, dy: Float) { box.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(dx, dy), 16) }; rule.mainClock.advanceTimeByFrame(); seen += other() }
+        box.performTouchInput { down(androidx.compose.ui.geometry.Offset(width * start, y)) }
+        if (hold > 0) settle(hold)
+        repeat(8) { step(dir * 14f, 0f) }
+        // Ushlab turish: barmoq faqat tik titraydi, keyin yana yonga ketadi
+        repeat(12) { step(0f, if (it % 2 == 0) 3f else -3f) }
+        repeat(20) { step(dir * 14f, 0f) }
+        box.performTouchInput { up() }; repeat(60) { rule.mainClock.advanceTimeByFrame(); seen += other() }
+        org.junit.Assert.assertTrue("papka siljidi: $x0 -> ${seen.distinct()}", seen.all { it == x0 })
+    }
+    @Test fun folderHoldLeft() = folderStays(.94f, -1, 0)
+    @Test fun folderHoldRight() = folderStays(.05f, 1, 0)
+    /** Chekkadan tashqarida surilsa, qator joyida qoladi va jild almashadi. */
+    @Test fun folderFromMiddle() {
+        val e = runCatching { folderStays(.88f, -1, 0) }.exceptionOrNull()
+        org.junit.Assert.assertTrue("jild almashmadi", e is AssertionError && "papka siljidi" in e.message.orEmpty())
+    }
+    @Test fun folderSelect() = folderStays(.5f, -1, 900)
     @Test fun lookColor() = shot("look_color", route = Route.MyProfile, pre = { Fake.status(false) })
     @Test fun lookNft() = shot("look_nft", true, route = Route.MyProfile, pre = { Fake.status(true) })
     @Test fun lookExpired() = shot("look_expired", route = Route.MyProfile, pre = { Fake.status(true, true) })

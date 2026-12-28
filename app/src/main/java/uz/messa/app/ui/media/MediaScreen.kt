@@ -1,4 +1,5 @@
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package uz.messa.app.ui.media
 
@@ -10,7 +11,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,34 +18,34 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,17 +53,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.media3.common.Player
-import androidx.media3.ui.compose.ContentFrame
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import org.drinkless.tdlib.TdApi
 import uz.messa.app.R
 import uz.messa.app.messa
@@ -72,7 +71,6 @@ import uz.messa.app.td.caption
 import uz.messa.app.td.senderName
 import uz.messa.app.ui.LocalNav
 import uz.messa.app.ui.common.BackButton
-import uz.messa.app.ui.common.Ic
 import uz.messa.app.ui.common.IcButton
 import uz.messa.app.ui.common.LoadingBox
 import uz.messa.app.ui.common.TdImage
@@ -117,13 +115,17 @@ private fun Pager(l: List<TdApi.Message>, start: Int) {
     var ui by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     val m = l[state.currentPage]
-    Box(Modifier.fillMaxSize()) {
+    val pip = rememberInPip()
+    // Boshqa sahifaga o'tilganda kattalashtirish ham, yashiringan boshqaruv ham boshidan boshlanadi
+    LaunchedEffect(state.currentPage) { zoomed = false; ui = true }
+    Immersive(!ui && !pip)
+    Box(Modifier.fillMaxSize().dragAway(!zoomed) { nav.back() }) {
         HorizontalPager(state, Modifier.fillMaxSize().edgeSwipe(state), userScrollEnabled = !zoomed, key = { l[it].id }) { i ->
             val c = l[i].content
-            if (c is TdApi.MessagePhoto) ZoomImage(c.photo.sizes.lastOrNull()?.photo, c.photo.minithumbnail, { zoomed = it }) { ui = !ui } else VideoPage(l[i], i == state.currentPage, ui) { ui = !ui }
+            if (c is TdApi.MessagePhoto) ZoomImage(c.photo.sizes.lastOrNull()?.photo, c.photo.minithumbnail, { zoomed = it }) { ui = !ui } else VideoPage(l[i], i == state.currentPage, ui, { ui = it }) { zoomed = it }
         }
-        AnimatedVisibility(ui, Modifier.align(Alignment.TopCenter)) {
-            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        SlideBar(ui && !pip, top = true, Modifier.align(Alignment.TopCenter)) {
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton { nav.back() }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(app.store.senderName(m.senderId), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
@@ -136,8 +138,26 @@ private fun Pager(l: List<TdApi.Message>, start: Int) {
             }
         }
         val cap = m.content.caption()?.text.orEmpty()
-        AnimatedVisibility(ui && cap.isNotEmpty() && m.content is TdApi.MessagePhoto, Modifier.align(Alignment.BottomCenter)) { Text(cap, Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).navigationBarsPadding().padding(16.dp), maxLines = 6, overflow = TextOverflow.Ellipsis) }
+        SlideBar(ui && cap.isNotEmpty() && m.content is TdApi.MessagePhoto, top = false, Modifier.align(Alignment.BottomCenter)) { Text(cap, Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(16.dp), maxLines = 6, overflow = TextOverflow.Ellipsis) }
     }
+}
+
+/** Pastga (yoki tepaga) surib yopish: tarkib barmoq bilan siljiydi va kichrayadi, yetarli surilmasa qaytadi. */
+@Composable
+private fun Modifier.dragAway(enabled: Boolean, close: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val y = remember { Animatable(0f) }
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val done by rememberUpdatedState(close)
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        val speed = VelocityTracker()
+        detectVerticalDragGestures(
+            onDragStart = { speed.resetTracking() },
+            onDragCancel = { scope.launch { y.animateTo(0f, spec) } },
+            onDragEnd = { val v = speed.calculateVelocity().y; if (abs(y.value) > size.height * .16f || abs(v) > 1800f && v * y.value > 0) done() else scope.launch { y.animateTo(0f, spec) } },
+        ) { c, d -> c.consume(); speed.addPosition(c.uptimeMillis, c.position); val to = y.value + d; scope.launch { y.snapTo(to) } }
+    }.graphicsLayer { translationY = y.value; val k = 1f - (abs(y.value) / size.height.coerceAtLeast(1f) * .3f).coerceAtMost(.3f); scaleX = k; scaleY = k }
 }
 
 @Composable
@@ -174,21 +194,21 @@ internal fun ZoomImage(file: TdApi.File?, mini: TdApi.Minithumbnail?, zoomed: (B
 }
 
 @Composable
-private fun VideoPage(m: TdApi.Message, current: Boolean, ui: Boolean, tap: () -> Unit) {
+private fun VideoPage(m: TdApi.Message, current: Boolean, ui: Boolean, setUi: (Boolean) -> Unit, zoomed: (Boolean) -> Unit) {
     val file = mediaFile(m.content) ?: return
     val streaming = (m.content as? TdApi.MessageVideo)?.video?.supportsStreaming == true
     val f = rememberTdFile(file, download = current && !streaming, priority = 32)
     // Yuklash o'rtada tugasa ham pleyer qayta yaratilmasligi uchun manba bir marta tanlanadi
     val path = if (streaming) remember(file.id) { f?.path ?: tdUri(file.id).toString() } else f?.path
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } }, Alignment.Center) {
+    val shown by rememberUpdatedState(ui)
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { setUi(!shown) } }, Alignment.Center) {
         if (path == null) {
             val (t, mini) = when (val c = m.content) { is TdApi.MessageVideo -> c.video.thumbnail to c.video.minithumbnail; is TdApi.MessageVideoNote -> c.videoNote.thumbnail to c.videoNote.minithumbnail; else -> null to null }
             TdImage(t?.file, mini, Modifier.fillMaxSize(), ContentScale.Fit)
             CircularWavyProgressIndicator({ f?.progress ?: 0f }, Modifier.size(64.dp), color = Color.White)
         } else if (current) {
-            val p = rememberVideoPlayer(path, loop = m.content !is TdApi.MessageVideo, muted = false)
-            ContentFrame(p, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter)) { VideoControls(p) }
+            val v = m.content as? TdApi.MessageVideo
+            VideoPlayer(path, "${m.chatId}/${m.id}", loop = v == null, ui, setUi, zoomed, (v?.startTimestamp ?: 0) * 1000L, remember(m.id) { v?.let(::qualities).orEmpty() }, m.content.caption()?.text.orEmpty())
         }
     }
 }
@@ -200,33 +220,16 @@ fun FileViewScreen(fileId: Int, video: Boolean) {
     val nav = LocalNav.current
     val file by produceState<TdApi.File?>(null, fileId) { value = td.tryOrNull(TdApi.GetFile(fileId)) }
     var ui by remember { mutableStateOf(true) }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    var zoomed by remember { mutableStateOf(false) }
+    val pip = rememberInPip()
+    Immersive(!ui && !pip)
+    Box(Modifier.fillMaxSize().background(Color.Black).dragAway(!zoomed) { nav.back() }) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             val f = file
             if (f == null) LoadingBox()
-            else if (!video) ZoomImage(f, null, {}) { ui = !ui }
-            else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { ui = !ui } }, Alignment.Center) {
-                val p = rememberVideoPlayer(tdUri(fileId).toString(), loop = false, muted = false)
-                ContentFrame(p, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                AnimatedVisibility(ui, Modifier.align(Alignment.BottomCenter)) { VideoControls(p) }
-            }
-            AnimatedVisibility(ui) { Box(Modifier.statusBarsPadding().padding(4.dp)) { BackButton { nav.back() } } }
-        }
-    }
-}
-
-@Composable
-fun VideoControls(p: Player) {
-    var playing by remember { mutableStateOf(p.isPlaying) }
-    var pos by remember { mutableFloatStateOf(0f) }
-    var drag by remember { mutableStateOf(false) }
-    LaunchedEffect(p) { while (true) { playing = p.isPlaying; if (!drag) pos = if (p.duration > 0) p.currentPosition.toFloat() / p.duration else 0f; delay(100) } }
-    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).navigationBarsPadding().padding(16.dp)) {
-        Slider(pos.coerceIn(0f, 1f), { drag = true; pos = it }, onValueChangeFinished = { p.seekTo((p.duration.coerceAtLeast(0) * pos).toLong()); drag = false })
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(Fmt.duration((p.currentPosition / 1000).toInt()))
-            FilledIconButton({ if (p.isPlaying) p.pause() else { if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); p.play() } }, IconButtonDefaults.shapes(), Modifier.size(64.dp)) { Ic(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, t(R.string.play), Modifier.size(32.dp)) }
-            Text(Fmt.duration((p.duration.coerceAtLeast(0) / 1000).toInt()))
+            else if (!video) ZoomImage(f, null, { zoomed = it }) { ui = !ui }
+            else VideoPlayer(tdUri(fileId).toString(), "f$fileId", loop = false, ui, { ui = it }, { zoomed = it })
+            SlideBar(ui && !pip, top = true) { Box(Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(4.dp)) { BackButton { nav.back() } } }
         }
     }
 }

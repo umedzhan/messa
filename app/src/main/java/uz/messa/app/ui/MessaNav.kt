@@ -162,6 +162,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
             is Route.VideoNote -> uz.messa.app.ui.chat.VideoNoteScreen(k)
             Route.Music -> MusicScreen()
             Route.MyProfile -> MyProfileScreen()
+            Route.MyQr -> uz.messa.app.ui.profile.MyQrScreen()
             Route.ProfileColor -> uz.messa.app.ui.profile.ProfileColorScreen()
             is Route.ManageChat -> uz.messa.app.ui.manage.ManageChatScreen(k.chatId)
             is Route.ChatPermissions -> uz.messa.app.ui.manage.ChatPermissionsScreen(k.chatId)

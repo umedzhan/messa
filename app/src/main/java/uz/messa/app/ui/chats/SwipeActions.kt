@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -48,6 +47,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import uz.messa.app.ui.common.Ic
@@ -56,12 +59,15 @@ import kotlin.math.roundToInt
 
 class SwipeAction(val label: String, val icon: Int, val color: Color, val onColor: Color, val run: () -> Unit)
 
+/** Hozir surilayotgan yoki ochiq turgan qator: bir vaqtda faqat bittasi ochiq bo'ladi. */
+private var openRow by mutableStateOf<Any?>(null)
+
 /**
  * Qatorni surganda ochiladigan tugmalar. Biroz surilsa tugmalar ochiq qoladi, oxirigacha surilsa
- * birinchi amal darhol bajariladi. [start] - o'ngga surganda chapda, [end] - chapga surganda o'ngda.
+ * birinchi amal darhol bajariladi. [side] - yon hoshiya: u ham barmoqni sezadi, aks holda chetdan boshlangan harakat jildni almashtiradi. [start] - o'ngga surganda chapda, [end] - chapga surganda o'ngda.
  */
 @Composable
-fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List<SwipeAction>, content: @Composable () -> Unit) {
+fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List<SwipeAction>, side: Dp = 0.dp, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -73,20 +79,28 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
     fun close() = go(0f)
     // Gesture qimirlamaydigan tashqi qutida: siljiyotgan qatorning o'zida o'qilsa, koordinatalar
     // barmoq bilan birga ko'chib, harakat qiymati (hatto ishorasi) buziladi
-    val edge = with(density) { 64.dp.toPx() }
+    // Qator faqat eng chekkasidan tortiladi, boshqa joydan surish jildni almashtiradi. Tizimning "orqaga"
+    // chizig'i barmoqni o'ziga oladi, shuning uchun ushlash joyi undan 20dp ichkariroqqacha boradi
+    val dir = LocalLayoutDirection.current
+    val back = WindowInsets.systemGestures
+    val edgeL = with(density) { maxOf(32.dp.toPx(), back.getLeft(this, dir) + 20.dp.toPx()) }
+    val edgeR = with(density) { maxOf(32.dp.toPx(), back.getRight(this, dir) + 20.dp.toPx()) }
     val slot = with(density) { 80.dp.toPx() }
     val startNow by rememberUpdatedState(start)
     val endNow by rememberUpdatedState(end)
+    val me = remember(key) { Any() }
+    // Boshqa qator surila boshlasa, bunisi joyiga qaytadi
+    LaunchedEffect(openRow) { if (openRow !== me && off != 0f) close() }
     // Uzoq bosib tanlash rejimi yoqilsa, surilgan qator yarim yo'lda qolib ketmasin
     LaunchedEffect(enabled) { if (!enabled && off != 0f) close() }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().pointerInput(enabled, key) {
+        Modifier.fillMaxWidth().pointerInput(enabled, key, edgeL, edgeR) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat()
                 val open = off != 0f
-                val fromEdge = down.position.x < edge || down.position.x > w - edge
+                val fromEdge = down.position.x < edgeL || down.position.x > w - edgeR
                 if (!fromEdge && !open) return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 var total = Offset.Zero
@@ -99,6 +113,7 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
                     if (abs(total.x) > slop / 2 && abs(total.x) > abs(total.y)) { ch.consume(); break }
                 }
                 job?.cancel()
+                openRow = me
                 val tracker = VelocityTracker()
                 // Ochiq qator shu harakatda faqat yopiladi: nol chizig'idan narigi tomonga o'tmaydi
                 val side = sign(off)
@@ -107,7 +122,16 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
                 fun drag(d: Float) { off = (off + d).coerceIn(min, max) }
                 // Ushlash chegarasi hisobga olinmaydi: qator barmoq ostidan sakramay qo'zg'aladi
                 var last = down.uptimeMillis
-                horizontalDrag(down.id) { ch -> val d = ch.positionChange().x; ch.consume(); if (d != 0f) last = ch.uptimeMillis; tracker.addPosition(ch.uptimeMillis, ch.position); drag(d) }
+                // Barmoq ko'tarilguncha har bir hodisa (tik titrash ham) shu yerda olinadi: bittasi o'tib ketsa,
+                // tashqaridagi jildlar sahifalovchisi harakatni ilib olib, boshqa jildga o'tib ketadi
+                while (true) {
+                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    val d = ch.positionChange().x
+                    ch.consume()
+                    if (!ch.pressed) break
+                    if (d != 0f) last = ch.uptimeMillis
+                    tracker.addPosition(ch.uptimeMillis, ch.position); drag(d)
+                }
                 // To'xtab turib qo'yib yuborilsa, avvalgi tezlik hisobga olinmaydi
                 val v = if (currentEvent.changes.firstOrNull()?.let { it.uptimeMillis - last > STILL_MS } == true) 0f else tracker.calculateVelocity().x
                 val o = off
@@ -119,7 +143,7 @@ fun SwipeActions(key: Any, enabled: Boolean, start: List<SwipeAction>, end: List
                     else -> go(0f, v)
                 }
             }
-        },
+        }.padding(horizontal = side),
     ) {
         val w = constraints.maxWidth.toFloat()
         // Kirish va chiqish chegaralari har xil: barmoq chegarada titrasa, tugma u yoqdan bu yoqqa sakramaydi

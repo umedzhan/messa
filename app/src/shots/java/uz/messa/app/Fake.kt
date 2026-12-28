@@ -168,6 +168,19 @@ object Fake {
             else -> null
         } }
     }
+    /** QR oynasi: chat mavzulari, NFT sovg'a va emojilar. */
+    fun qr() {
+        gifts(); val base = app.td.stub!!
+        fun s(accent: Int, vararg bg: Int) = TdApi.ThemeSettings().apply { accentColor = accent; background = TdApi.Background().apply { type = TdApi.BackgroundTypeFill(TdApi.BackgroundFillFreeformGradient(bg)) } }
+        emit(TdApi.UpdateEmojiChatThemes(arrayOf(
+            TdApi.EmojiChatTheme("🏠", s(0x71A74C, 0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884), s(0x4C9A6B, 0x1E3A2B, 0x2C5B45, 0x18302A)),
+            TdApi.EmojiChatTheme("🐥", s(0xE8952F, 0xFFF1C6, 0xFFD27A, 0xFFE7A0), s(0xE8952F, 0x4A3413, 0x7A5420, 0x35250E)), TdApi.EmojiChatTheme("💜", s(0x7D5CE0, 0xD9C8FF, 0xF3C6F1, 0xC4D3FF), s(0x9A7CFF, 0x2A1D55, 0x4B2F86, 0x1E1640)))))
+        app.td.stub = { f -> when (f) {
+            is TdApi.GetDefaultEmojiStatuses -> TdApi.EmojiStatusCustomEmojis(longArrayOf(301, 302, 303, 304))
+            is TdApi.GetCustomEmojiStickers -> TdApi.Stickers(f.customEmojiIds.map { id -> sticker(id.toInt(), COLORS[(id % 6).toInt()], 5 + (id % 4).toInt()).apply { fullType = TdApi.StickerFullTypeCustomEmoji(id, false) } }.toTypedArray())
+            else -> base(f)
+        } }
+    }
     fun giftMessages(c: Long) {
         emit(TdApi.UpdateNewMessage(msg(c, 70, 2, TdApi.MessageGift().apply { gift = gift(1, true); receivedGiftId = "g1"; text = TdApi.FormattedText("Bayram muborak!", emptyArray()); canBeUpgraded = true; upgradedReceivedGiftId = ""; prepaidUpgradeHash = "" }, 200)))
         emit(TdApi.UpdateNewMessage(msg(c, 71, 2, TdApi.MessageUpgradedGift().apply { gift = nft(); receivedGiftId = "g2"; text = TdApi.FormattedText("", emptyArray()); canBeTransferred = true }, 100)))

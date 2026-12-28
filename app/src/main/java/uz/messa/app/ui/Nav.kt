@@ -21,6 +21,7 @@ sealed interface Route {
     data class VideoNote(val chatId: Long, val topicId: Int) : Route
     data object Music : Route
     data object MyProfile : Route
+    data object MyQr : Route
     data object ProfileColor : Route
     data class ManageChat(val chatId: Long) : Route
     data class ChatPermissions(val chatId: Long) : Route

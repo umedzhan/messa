@@ -211,7 +211,7 @@ fun ChatsScreen(bottomPadding: PaddingValues) {
                 if (folders.isNotEmpty()) FolderTabs(folders, mainPos, pager.currentPage, unread) { l -> lists.indexOfFirst { Store.same(it, l) }.takeIf { it >= 0 }?.let { scope.launch { pager.animateScrollToPage(it) } } }
             }
             // Jildlar sahifalari: o'rtadan chapga/o'ngga surish keyingi jildga o'tkazadi
-            HorizontalPager(pager, Modifier.fillMaxSize().edgeSwipe(pager, 100.dp), key = { Store.listKey(lists[it]) }, beyondViewportPageCount = 0) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize().edgeSwipe(pager, 100.dp, left = 200.dp), key = { Store.listKey(lists[it]) }, beyondViewportPageCount = 0) { page ->
                 val l = lists[page]
                 val pm = viewModel(key = "list_" + Store.listKey(l)) { ChatListModel(false, l) }
                 val pr by pm.rows.collectAsState()
@@ -417,7 +417,7 @@ fun ChatList(m: ChatListModel, rows: List<ChatRow>?, pad: PaddingValues, header:
         header()
         itemsIndexed(rows, { _, r -> r.id }, { _, _ -> "chat" }) { i, r ->
             val top = i < pinned
-            Box(Modifier.animateItem().padding(horizontal = 12.dp).padding(bottom = if (top && i == pinned - 1) 8.dp else ListItemDefaults.SegmentedGap)) {
+            Box(Modifier.animateItem().padding(bottom = if (top && i == pinned - 1) 8.dp else ListItemDefaults.SegmentedGap)) {
                 ChatRowItem(m, r, if (top) i else i - pinned, if (top) pinned else rows.size - pinned, open)
             }
         }
@@ -446,6 +446,7 @@ private fun ChatRowItem(m: ChatListModel, r: ChatRow, index: Int, count: Int, op
             SwipeAction(t(R.string.delete), R.drawable.ic_delete, c.error, c.onError) { askDelete = true },
             SwipeAction(if (m.isArchive) t(R.string.unarchive) else t(R.string.archive), if (m.isArchive) R.drawable.ic_unarchive else R.drawable.ic_archive, c.primary, c.onPrimary) { m.archive(r.id) },
         ),
+        side = 12.dp,
     ) {
         val sel = r.id in m.selected
         SegmentedListItem(

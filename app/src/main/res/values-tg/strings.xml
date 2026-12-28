@@ -1057,7 +1057,6 @@
     <string name="status_short">Статус</string>
     <string name="photo_short">Акс</string>
     <string name="search_settings">Ҷустуҷӯ дар танзимот</string>
-    <string name="qr_about">Касе ки ин рамзро скан кунад, метавонад бо шумо чат кушояд.</string>
     <string name="gifts">Тӯҳфаҳо</string>
     <string name="my_stories_empty">Ҳикояҳои дар профил нигоҳдошта ин ҷо намоён мешаванд.</string>
     <string name="my_archive_empty">Ҳикояҳои шумо пас аз 24 соат ба ин ҷо мегузаранд. Онҳоро танҳо шумо мебинед.</string>
@@ -1295,4 +1294,18 @@
     <string name="rotate">Гардондан</string>
     <string name="crop_hint">Барои ҷойивазкунӣ кашед, барои калонкунӣ ду ангуштро истифода баред</string>
     <string name="set_photo">Гузоштани акс</string>
+    <string name="pause">Таваққуф</string>
+    <string name="back_10">10 сония ба ақиб</string>
+    <string name="forward_10">10 сония ба пеш</string>
+    <string name="small_window">Равзанаи хурд</string>
+    <string name="playback_speed">Суръати пахш</string>
+    <string name="speed_and_quality">Суръат ва сифат</string>
+    <string name="video_quality">Сифат</string>
+    <string name="original_quality">Аслӣ</string>
+    <string name="video_position">Вақти видео</string>
+    <string name="video_failed">Видеоро кушодан нашуд</string>
+    <string name="retry_2">Аз нав кӯшиш кардан</string>
+    <string name="qr_nft">Тӯҳфаи NFT</string>
+    <string name="qr_no_nft">Шумо ҳоло тӯҳфаи NFT надоред</string>
+    <string name="qr_temporary">Пайванди муваққатӣ</string>
 </resources>

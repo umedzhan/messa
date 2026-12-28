@@ -264,9 +264,12 @@ private fun QrScreen(link: String) {
     }
 }
 
-/** Yumaloq nuqtali QR. [hole] - o'rtadagi rasm uchun bo'sh doira ulushi (0 - yo'q); bo'lsa eng yuqori tuzatish darajasi olinadi. */
+/**
+ * Yumaloq nuqtali QR. [hole] - o'rtadagi rasm uchun bo'sh doira ulushi (0 - yo'q); bo'lsa eng yuqori tuzatish darajasi olinadi.
+ * [reveal] - nuqtalarning o'rtadan chetga chiqish jarayoni (0..1).
+ */
 @Composable
-fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Black, hole: Float = 0f) {
+fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Black, hole: Float = 0f, brush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.SolidColor(color), reveal: () -> Float = { 1f }) {
     val level = if (hole > 0f) com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H else com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M
     val m = remember(text, level) { if (text.isEmpty()) null else QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to level)) }
     Canvas(modifier) {
@@ -275,14 +278,16 @@ fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Bla
         val s = size.width / n
         fun eye(x: Int, y: Int) = (x < 7 || x >= n - 7) && y < 7 || x < 7 && y >= n - 7
         val r = size.width * hole / 2
+        val p = reveal() * 1.4f
         for (x in 0 until n) for (y in 0 until n) if (m[x, y] && !eye(x, y)) {
             val o = Offset((x + .5f) * s, (y + .5f) * s)
-            if ((o - center).getDistance() > r) drawCircle(color, s * .46f, o)
+            val far = (o - center).getDistance()
+            if (far > r) drawCircle(brush, s * .46f * ((p - far / size.width) / .4f).coerceIn(0f, 1f), o)
         }
         // Burchak belgilari: yumaloqlangan halqa va ichidagi nuqta (1:1:3:1:1 nisbat saqlanadi)
         for ((x, y) in listOf(0 to 0, n - 7 to 0, 0 to n - 7)) {
-            drawRoundRect(color, Offset((x + .5f) * s, (y + .5f) * s), Size(6 * s, 6 * s), androidx.compose.ui.geometry.CornerRadius(2.1f * s), androidx.compose.ui.graphics.drawscope.Stroke(s))
-            drawRoundRect(color, Offset((x + 2) * s, (y + 2) * s), Size(3 * s, 3 * s), androidx.compose.ui.geometry.CornerRadius(1.1f * s))
+            drawRoundRect(brush, Offset((x + .5f) * s, (y + .5f) * s), Size(6 * s, 6 * s), androidx.compose.ui.geometry.CornerRadius(2.1f * s), style = androidx.compose.ui.graphics.drawscope.Stroke(s))
+            drawRoundRect(brush, Offset((x + 2) * s, (y + 2) * s), Size(3 * s, 3 * s), androidx.compose.ui.geometry.CornerRadius(1.1f * s))
         }
     }
 }

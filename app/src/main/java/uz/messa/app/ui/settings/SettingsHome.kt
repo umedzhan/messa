@@ -6,9 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -16,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -41,11 +37,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import uz.messa.app.ui.common.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -53,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,10 +60,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,7 +80,6 @@ import uz.messa.app.td.name
 import uz.messa.app.ui.LocalNav
 import uz.messa.app.ui.NavModel
 import uz.messa.app.ui.Route
-import uz.messa.app.ui.auth.QrCode
 import uz.messa.app.ui.common.AvatarImage
 import uz.messa.app.ui.common.ChoiceSheet
 import uz.messa.app.ui.common.EmptyState
@@ -112,7 +102,6 @@ import uz.messa.app.ui.profile.ProfileActions
 import uz.messa.app.ui.profile.ProfileBackdrop
 import uz.messa.app.ui.profile.onColor
 import uz.messa.app.ui.profile.userLook
-import uz.messa.app.ui.stories.copyToCache
 import uz.messa.app.ui.theme.LocalSettings
 
 /** "+998901234567" -> "+998 90 123 45 67" (mamlakat qoidasi bo'yicha). */
@@ -147,7 +136,6 @@ fun SettingsScreen(pad: PaddingValues) {
     val s = LocalSettings.current
     var emoji by remember { mutableStateOf(false) }
     var lang by remember { mutableStateOf(false) }
-    var qr by remember { mutableStateOf(false) }
     var gift by remember { mutableStateOf(false) }
     var giftTo by remember { mutableStateOf<Long?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -180,7 +168,7 @@ fun SettingsScreen(pad: PaddingValues) {
                         }
                     },
                     actions = {
-                        IcButton(R.drawable.ic_qr_code_2, t(R.string.qr_code)) { qr = true }
+                        IcButton(R.drawable.ic_qr_code_2, t(R.string.qr_code)) { nav.go(Route.MyQr) }
                         IcButton(R.drawable.ic_search, t(R.string.search)) { searching = true }
                         IcButton(R.drawable.ic_edit, t(R.string.edit)) { nav.go(Route.EditProfile) }
                     },
@@ -251,7 +239,6 @@ fun SettingsScreen(pad: PaddingValues) {
         }
     }
     if (emoji) EmojiStatusSheet(me?.emojiStatus) { emoji = false }
-    if (qr) MyQrSheet { qr = false }
     if (lang) ChoiceSheet(t(R.string.language), L.languages.map { it.second ?: t(R.string.system) }, L.languages.indexOfFirst { it.first == L.lang(context) }, { lang = false }) { i ->
         val tag = L.languages[i].first
         if (tag != L.lang(context)) { L.set(context.applicationContext, tag); (context as? android.app.Activity)?.recreate() }
@@ -294,37 +281,6 @@ private fun ProfileCard(me: TdApi.User?, status: () -> Unit, open: () -> Unit) {
                     Triple(t(R.string.status_short), R.drawable.ic_mood, status), Triple(t(R.string.color), R.drawable.ic_palette) { nav.go(Route.ProfileColor) },
                     Triple(t(R.string.photo_short), R.drawable.ic_photo_camera) { pick() },
                 )
-            }
-        }
-    }
-}
-
-/** Mening QR kodim: t.me havolasi (username bo'lmasa - Telegram beradigan vaqtinchalik havola). */
-@Composable
-fun MyQrSheet(close: () -> Unit) {
-    val context = LocalContext.current
-    val app = context.messa
-    val me = app.store.me
-    val name = me?.usernames?.activeUsernames?.firstOrNull()
-    val link by produceState(name?.let { "https://t.me/$it" }.orEmpty()) { if (value.isEmpty()) value = app.td.tryOrNull(TdApi.GetUserLink())?.url.orEmpty() }
-    val c = MaterialTheme.colorScheme
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Skaner yaxshi o'qishi uchun: tungi rejimda ham och fon, to'q kod
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = c.primaryFixed, contentColor = c.onPrimaryFixed) {
-                Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(contentAlignment = Alignment.Center) {
-                        QrCode(link, Modifier.size(248.dp), c.onPrimaryFixed, hole = .27f)
-                        UserAvatar(me, 58.dp, shape = rememberMorph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided, false))
-                    }
-                    Text(me?.name().orEmpty(), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (name != null) Text("@$name", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = c.onPrimaryFixedVariant)
-                }
-            }
-            Text(t(R.string.qr_about), Modifier.padding(vertical = 16.dp), color = c.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton({ context.copyText(link); context.toast(t(R.string.link_copied)) }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp), enabled = link.isNotEmpty()) { Ic(R.drawable.ic_content_copy, null, Modifier.size(20.dp)); Text(t(R.string.copy), Modifier.padding(start = 8.dp), maxLines = 1) }
-                Button({ context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }, ButtonDefaults.shapes(), Modifier.weight(1f).height(56.dp), enabled = link.isNotEmpty()) { Ic(R.drawable.ic_share, null, Modifier.size(20.dp)); Text(t(R.string.share), Modifier.padding(start = 8.dp), maxLines = 1) }
             }
         }
     }
