@@ -25,7 +25,11 @@ object Fake {
         f.tryEmit(u)
     }
 
-    fun text(s: String, vararg e: TdApi.TextEntity) = TdApi.MessageText().apply { text = TdApi.FormattedText(s, arrayOf(*e)) }
+    /** README rasmlari: matnlar ekran tilida bo'ladi ([WORDS]). */
+    var docs = false
+    private fun w(s: String) = if (docs) WORDS[app.resources.configuration.locales[0].language]?.get(s) ?: s else s
+
+    fun text(s: String, vararg e: TdApi.TextEntity) = TdApi.MessageText().apply { text = TdApi.FormattedText(w(s), arrayOf(*e)) }
 
     fun msg(chat: Long, id: Long, from: Long, s: TdApi.MessageContent, ago: Int, f: TdApi.Message.() -> Unit = {}) = TdApi.Message().apply {
         this.id = id; chatId = chat; senderId = if (from < 0) TdApi.MessageSenderChat(from) else TdApi.MessageSenderUser(from)
@@ -34,14 +38,14 @@ object Fake {
     }
 
     private fun user(id: Long, name: String, online: Boolean = false, uname: String? = null) = emit(TdApi.UpdateUser(TdApi.User().apply {
-        this.id = id; firstName = name.substringBefore(' '); lastName = name.substringAfter(' ', ""); phoneNumber = "99890123450$id"; type = TdApi.UserTypeRegular(); haveAccess = true; isContact = true; languageCode = ""
+        this.id = id; firstName = w(name).substringBefore(' '); lastName = w(name).substringAfter(' ', ""); phoneNumber = "99890123450$id"; type = TdApi.UserTypeRegular(); haveAccess = true; isContact = true; languageCode = ""
         status = if (online) TdApi.UserStatusOnline(now + 900) else TdApi.UserStatusOffline(now - 4000); profileAccentColorId = -1
         usernames = uname?.let { TdApi.Usernames(arrayOf(it), emptyArray(), it, emptyArray(), "") }
     }))
 
     private fun chat(id: Long, t: TdApi.ChatType, title: String, last: TdApi.Message?, unread: Int = 0, pin: Boolean = false, muted: Boolean = false, order: Long = (last?.date ?: now).toLong(), f: TdApi.Chat.() -> Unit = {}) =
         emit(TdApi.UpdateNewChat(TdApi.Chat().apply {
-            this.id = id; type = t; this.title = title; lastMessage = last; unreadCount = unread; clientData = ""; profileAccentColorId = -1
+            this.id = id; type = t; this.title = w(title); lastMessage = last; unreadCount = unread; clientData = ""; profileAccentColorId = -1
             chatLists = arrayOf(TdApi.ChatListMain()); positions = arrayOf(TdApi.ChatPosition(TdApi.ChatListMain(), if (pin) order + 1_000_000_000L else order, pin, null))
             notificationSettings = TdApi.ChatNotificationSettings().apply { useDefaultMuteFor = !muted; muteFor = if (muted) Int.MAX_VALUE else 0 }
             permissions = TdApi.ChatPermissions().apply { javaClass.fields.filter { it.type == Boolean::class.java }.forEach { it.setBoolean(this, true) } }
@@ -58,7 +62,7 @@ object Fake {
         emit(TdApi.UpdateConnectionState(TdApi.ConnectionStateReady()))
         user(1, "Jasur Aliyev", true, "jasur"); user(2, "Dilnoza Karimova", true, "dilnoza"); user(3, "Sardor", false); user(4, "Madina Yusupova"); user(5, "Bobur Toshmatov", true); user(6, "Kamola")
         sg(1, false, 128, TdApi.ChatMemberStatusCreator(false, true)); sg(2, true, 48200, TdApi.ChatMemberStatusMember(), "yangiliklar")
-        emit(TdApi.UpdateChatFolders(listOf("Oila", "Ish", "Kanallar").mapIndexed { i, n -> TdApi.ChatFolderInfo().apply { id = i + 2; name = TdApi.ChatFolderName(TdApi.FormattedText(n, emptyArray()), false); icon = TdApi.ChatFolderIcon("Custom"); colorId = -1 } }.toTypedArray(), 0, false))
+        emit(TdApi.UpdateChatFolders(listOf("Oila", "Ish", "Kanallar").mapIndexed { i, n -> TdApi.ChatFolderInfo().apply { id = i + 2; name = TdApi.ChatFolderName(TdApi.FormattedText(w(n), emptyArray()), false); icon = TdApi.ChatFolderIcon("Custom"); colorId = -1 } }.toTypedArray(), 0, false))
         emit(TdApi.UpdateUnreadChatCount(TdApi.ChatListMain(), 9, 5, 4, 0, 0)); emit(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(3), 3, 2, 2, 0, 0))
         chat(1, TdApi.ChatTypePrivate(1), "Jasur Aliyev", msg(1, 90, ME, text("Bozorlik: non, sut, tuxum"), 90000))
         chat(2, TdApi.ChatTypePrivate(2), "Dilnoza Karimova", msg(2, 900, 2, text("Yaxshi, ertaga soat 10 da ko'rishamiz"), 120), 2, true)
@@ -76,7 +80,7 @@ object Fake {
 
     /** To'ldirilgan profil: bio, tug'ilgan kun, musiqa, hikoyalar. */
     fun fullProfile() {
-        fun audio(i: Int, t: String, p: String) = TdApi.Audio().apply { title = t; performer = p; duration = 180 + i * 17; fileName = "$t.mp3"; mimeType = "audio/mpeg"; audio = TdApi.File(500 + i, 4_000_000, 4_000_000, TdApi.LocalFile("", true, false, false, false, 0, 0, 0), TdApi.RemoteFile("a$i", "a$i", false, true, 4_000_000)) }
+        fun audio(i: Int, t: String, p: String) = TdApi.Audio().apply { title = w(t); performer = w(p); duration = 180 + i * 17; fileName = "$t.mp3"; mimeType = "audio/mpeg"; audio = TdApi.File(500 + i, 4_000_000, 4_000_000, TdApi.LocalFile("", true, false, false, false, 0, 0, 0), TdApi.RemoteFile("a$i", "a$i", false, true, 4_000_000)) }
         fun story(i: Int) = TdApi.Story().apply { id = i; posterChatId = ME; date = now - i * 9000; content = if (i % 2 == 0) TdApi.StoryContentUnsupported() else TdApi.StoryContentVideo(TdApi.StoryVideo().apply { duration = 7.0 + i }, null); interactionInfo = TdApi.StoryInteractionInfo(120 * i, 0, 0, LongArray(0)) }
         app.td.stub = { f -> when (f) {
             is TdApi.GetUserFullInfo -> TdApi.UserFullInfo().apply { bio = TdApi.FormattedText("Dizayner. Choy, kitob va uzoq sayrlar", emptyArray()); birthdate = TdApi.Birthdate(5, 3, 2000) }
@@ -243,6 +247,8 @@ object Fake {
         emit(TdApi.UpdateNewMessage(msg(c, 51, if (c == CHANNEL) CHANNEL else ME, text(s), 300)))
     }
 
+    private fun code(before: String, code: String, after: String) = text("$before\n$code\n$after", TdApi.TextEntity(before.length + 1, code.length, TdApi.TextEntityTypePreCode("kotlin")))
+
     fun history(c: Long) {
         val l = if (c == GROUP) listOf(
             msg(c, 10, 3, text("Assalomu alaykum hammaga!"), 90000), msg(c, 11, 3, text("Shanba kuni o'yin bor, stadion 18:00 dan band qilingan"), 89950) { interactionInfo = react("👍" to 12, "🔥" to 4) },
@@ -250,10 +256,10 @@ object Fake {
             msg(c, 14, ME, text("Formalarni men olib boraman"), 3480), msg(c, 15, 5, text("Zo'r 👏"), 1200), msg(c, 16, 3, text("Kim keladi? Bizga yana ikki kishi kerak bo'lyapti"), 600),
         ) else listOf(
             msg(c, 20, 2, text("Salom! Loyiha qanday ketyapti?"), 90000), msg(c, 21, ME, text("Salom, yaxshi. Bugun dizaynni tugatdim"), 89000),
-            msg(c, 22, ME, text("Kod misoli:\nfun main() = println(\"salom\")\nQarab chiqsang, izohlaringni kutaman", TdApi.TextEntity(12, 29, TdApi.TextEntityTypePreCode("kotlin"))), 88900) { interactionInfo = react("❤" to 1) },
+            msg(c, 22, ME, code(w("Kod misoli:"), "fun main() = println(\"salom\")", w("Qarab chiqsang, izohlaringni kutaman")), 88900) { interactionInfo = react("❤" to 1) },
             msg(c, 23, 2, text("Ajoyib, hoziroq ko'raman"), 3000) { replyTo = reply(c, 21, "Salom, yaxshi. Bugun dizaynni tugatdim", TdApi.MessageOriginUser(ME)) },
             msg(c, 24, 2, text("Menga ranglar juda yoqdi. Faqat tugmalar orasidagi masofani biroz kengaytirsak, o'qish osonroq bo'lardi deb o'ylayman."), 2900),
-            msg(c, 25, ME, text("Kelishdik, maket: example.com/maket", TdApi.TextEntity(18, 17, TdApi.TextEntityTypeUrl())), 300), msg(c, 26, 2, text("Yaxshi, ertaga soat 10 da ko'rishamiz"), 120),
+            msg(c, 25, ME, w("Kelishdik, maket: example.com/maket").let { text(it, TdApi.TextEntity(it.length - 17, 17, TdApi.TextEntityTypeUrl())) }, 300), msg(c, 26, 2, text("Yaxshi, ertaga soat 10 da ko'rishamiz"), 120),
         )
         l.forEach { emit(TdApi.UpdateNewMessage(it)) }
     }

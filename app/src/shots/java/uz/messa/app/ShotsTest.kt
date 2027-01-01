@@ -330,6 +330,18 @@ class ShotsTest {
         rule.onAllNodes(hasText("Bobur Toshmatov"))[0].performClick(); settle(); back(); settle()
         org.junit.Assert.assertEquals(y, rule.onAllNodes(hasText("Bobur Toshmatov"))[0].fetchSemanticsNode().positionInRoot.y, 1f)
     }
+    /** README rasmlari (docs/screenshots): faqat DOCS=1 bilan chiziladi. */
+    private fun doc(f: () -> Unit) { org.junit.Assume.assumeTrue(System.getenv("DOCS") != null); Fake.docs = true; try { f() } finally { Fake.docs = false } }
+    @Config(qualifiers = "en-w392dp-h850dp-xhdpi") @Test fun docEnChats() = doc { shot("doc_en_chats", floating = true) }
+    @Config(qualifiers = "en-w392dp-h850dp-xhdpi") @Test fun docEnChat() = doc { shot("doc_en_chat", route = Route.Chat(2)) { Fake.history(2) } }
+    @Config(qualifiers = "en-w392dp-h850dp-xhdpi") @Test fun docEnGroup() = doc { shot("doc_en_group", true, route = Route.Chat(Fake.GROUP)) { Fake.history(Fake.GROUP) } }
+    @Config(qualifiers = "en-w392dp-h850dp-xhdpi") @Test fun docEnPlayer() = doc { player("doc_en_player", true, true, true) }
+    @Config(qualifiers = "en-w392dp-h850dp-xhdpi") @Test fun docEnLook() = doc { shot("doc_en_look", route = Route.Appearance) }
+    @Config(qualifiers = "tg-w392dp-h850dp-xhdpi") @Test fun docTgChats() = doc { shot("doc_tg_chats", floating = true) }
+    @Config(qualifiers = "tg-w392dp-h850dp-xhdpi") @Test fun docTgChat() = doc { shot("doc_tg_chat", route = Route.Chat(2)) { Fake.history(2) } }
+    @Config(qualifiers = "tg-w392dp-h850dp-xhdpi") @Test fun docTgGroup() = doc { shot("doc_tg_group", true, route = Route.Chat(Fake.GROUP)) { Fake.history(Fake.GROUP) } }
+    @Config(qualifiers = "tg-w392dp-h850dp-xhdpi") @Test fun docTgPlayer() = doc { player("doc_tg_player", true, true, true) }
+    @Config(qualifiers = "tg-w392dp-h850dp-xhdpi") @Test fun docTgLook() = doc { shot("doc_tg_look", route = Route.Appearance) }
     private val lock get() = uz.messa.app.ui.extra.AppLock
     /** PIN bo'lsa tepadagi tugma darhol qulflaydi, PIN bo'lmasa tugma yo'q. */
     @Test fun lockButton() = shot("lock_button", pin = lock.hash("1234"), pre = { lock.locked.value = false }) {
