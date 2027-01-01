@@ -6,23 +6,18 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import uz.messa.app.i18n.t
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -51,6 +46,7 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.scene.NavigationBackHandler
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.rememberNavigationEventState
 import androidx.navigation3.scene.rememberSceneState
 import androidx.navigationevent.NavigationEvent
@@ -111,7 +107,19 @@ fun MessaNav(nav: NavModel) {
             targetContentZIndex = -1f, sizeTransform = null,
         )
     }
-    val provider = remember(wide) { { r: Route -> entry(r, wide) } }
+    // Elementidan ochilish va unga yopilish: harakatni NavPage chizadi, bu yerda ikkala sahifa oxirigacha ekranda saqlanadi
+    fun flight(ms: Int, z: Float) = ContentTransform(
+        targetContentEnter = fadeIn(keyframes { durationMillis = ms; 1f at 0 }, 1f),
+        // Oxirgi kadrda ham ko'rinib turadi (0 emas): sahifa o'chib, qator hali chizilmagan bo'sh kadr bo'lmaydi
+        initialContentExit = fadeOut(keyframes { durationMillis = ms; 1f at 0 using LinearEasing; 1f at ms - 1 }, .999f),
+        targetContentZIndex = z, sizeTransform = null,
+    )
+    // Har sahifa uchun bitta obyekt: NavDisplay sahifalarni obyekt bo'yicha solishtiradi. Yangisi yaratilsa, barmoq qo'yib yuborilganda
+    // uni boshqa sahifa deb biladi va chiqish animatsiyasi yarmida uzilib qoladi
+    val provider = remember(wide) {
+        val made = HashMap<Route, NavEntry<Route>>();
+        { r: Route -> if (made.size > 40) made.keys.retainAll(nav.stack.toSet()); made.getOrPut(r) { entry(r, wide) } }
+    }
     val strategies = remember(strategy) { listOf(strategy) }
     val saveable = rememberSaveableStateHolderNavEntryDecorator<Route>()
     val stores = rememberViewModelStoreNavEntryDecorator<Route>()
@@ -119,11 +127,30 @@ fun MessaNav(nav: NavModel) {
     val back = remember(nav) { { nav.back() } }
     val scenes = rememberSceneState(entries, strategies, onBack = back)
     val gesture = rememberNavigationEventState(scenes)
+    Landing.finger = { gesture.transitionState is androidx.navigationevent.NavigationEventTransitionState.InProgress }
     NavigationBackHandler(scenes, gesture, onBackCompleted = back)
     // Ekran chetidan surish tizimniki (Honor'da fixHonorBack), ichkaridan surish - SwipeBack
     val swipeable = nav.stack.size > 1 && nav.stack.last().let { it !is Route.StoryViewer && it !is Route.Media && it !is Route.FileView && it !is Route.Player && it !is Route.VideoNote && it !is Route.WebApp && it !is Route.Call && it !is Route.ProfilePhotos }
     SwipeBack(swipeable) {
-        NavDisplay(scenes, gesture, transitionSpec = { push() }, popTransitionSpec = { pop() }, predictivePopTransitionSpec = { predictive(it) })
+        NavDisplay(
+            scenes, gesture,
+            transitionSpec = {
+                // Elementi ekranda ko'rinib tursa sahifa undan ochiladi
+                val keys = if (wide) emptyList() else Landing.keys(targetState.route())
+                Landing.mode = if (Landing.spot(keys) != null) Landing.Mode(keys.first(), Landing.Kind.Open) else null
+                if (Landing.mode != null) flight(Landing.OPEN_MS, 1f) else push()
+            },
+            popTransitionSpec = {
+                val keys = if (wide) emptyList() else Landing.keys(initialState.route())
+                Landing.mode = keys.firstOrNull()?.let { Landing.Mode(it, Landing.Kind.Close) }
+                if (keys.isNotEmpty()) flight(Landing.CLOSE_MS, -1f) else pop()
+            },
+            predictivePopTransitionSpec = { edge ->
+                val keys = if (wide) emptyList() else Landing.keys(initialState.route())
+                Landing.mode = keys.firstOrNull()?.let { Landing.Mode(it, Landing.Kind.Back, edge) }
+                if (keys.isNotEmpty()) flight(Landing.BACK_MS, -1f) else predictive(edge)
+            },
+        )
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), androidx.compose.ui.Alignment.TopCenter) { uz.messa.app.ui.calls.CallReturnPill() }
     uz.messa.app.ui.chat.StickerSetHost()
@@ -132,9 +159,12 @@ fun MessaNav(nav: NavModel) {
     androidx.compose.runtime.LaunchedEffect(call?.call?.id) { if (call != null && call?.call?.state !is org.drinkless.tdlib.TdApi.CallStateDiscarded && nav.stack.lastOrNull() != Route.Call) nav.go(Route.Call) }
 }
 
-private const val PREDICTIVE_MS = 1000
-/** Tizim jarayoni odatda ~0.4 da yakunlanadi: shu nuqtagacha "ko'z tashlash", undan keyin chiqib ketish. */
-private const val HOLD_MS = 400
+private const val ROUTE = "route"
+private fun Scene<Route>.route() = entries.lastOrNull()?.metadata?.get(ROUTE) as? Route
+
+private const val PREDICTIVE_MS = 750
+/** Barmoq shu nuqtagacha (40%) sahifani kichraytiradi, undan keyin sahifa chiqib ketadi. */
+private const val HOLD_MS = 300
 
 private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
     val meta: Map<String, Any> = when (r) {
@@ -143,7 +173,7 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
         is Route.Profile -> ListDetailSceneStrategy.extraPane()
         else -> emptyMap()
     }
-    return NavEntry(r, metadata = meta) { k -> Rounded {
+    return NavEntry(r, metadata = meta + (ROUTE to r)) { k -> NavPage(k) {
         when (k) {
             Route.Home -> HomeScreen(wide)
             Route.Archive -> ArchiveScreen()
@@ -202,15 +232,6 @@ private fun entry(r: Route, wide: Boolean): NavEntry<Route> {
         }
     } }
 }
-
-/** Ekran yopilayotganda burchaklari qurilma ekrani kabi yumaloqlanadi. */
-@Composable
-private fun Rounded(content: @Composable () -> Unit) {
-    val scope = LocalNavAnimatedContentScope.current
-    val radius by scope.transition.animateDp(label = "corner") { if (it == EnterExitState.PostExit) 32.dp else 0.dp }
-    Box(Modifier.fillMaxSize().graphicsLayer { if (radius > 0.dp) { clip = true; shape = RoundedCornerShape(radius) } }) { content() }
-}
-
 
 /**
  * Ekranning istalgan joyidan o'ngga surish (Telegram kabi). Ichki gorizontal scroll'lar birinchi

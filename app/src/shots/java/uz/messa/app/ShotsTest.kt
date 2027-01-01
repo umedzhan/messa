@@ -19,6 +19,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTouchInput
@@ -48,10 +50,11 @@ class ShotsTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private fun settle(ms: Long = 1500) {
-        repeat((ms / 100).toInt()) { rule.mainClock.advanceTimeBy(100); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(25) }
+        // Ketma-ket testlarda Compose'ning umumiy kuzatuvchisi eski looper'da qoladi: holat o'zgarishini o'zimiz yetkazamiz
+        repeat((ms / 100).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(100); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(25) }
     }
 
-    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, pin: String = "", pre: () -> Unit = {}, act: () -> Unit = {}) {
+    private fun shot(name: String, dark: Boolean = false, tab: String? = null, route: Route? = null, compact: Boolean = false, look: Boolean = false, full: Boolean = false, pin: String = "", floating: Boolean = false, pre: () -> Unit = {}, act: () -> Unit = {}) {
         rule.mainClock.autoAdvance = false
         Fake.install()
         if (look) Fake.profileColor()
@@ -59,10 +62,10 @@ class ShotsTest {
         pre()
         val nav = NavModel()
         route?.let { nav.go(it) }
-        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt(), compactChat = compact, passcode = pin)
+        val s = Settings(loaded = true, themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false, seed = 0xFF0061A4.toInt(), compactChat = compact, passcode = pin, floatingBar = floating)
         rule.setContent { MessaTheme(s) { Surface { CompositionLocalProvider(LocalNav provides nav) { MessaNav(nav) } } } }
         settle()
-        if (tab != null) { rule.onAllNodes(hasText(tab))[0].performClick(); settle() }
+        if (tab != null) { rule.onAllNodes(hasText(tab))[0].performClick(); settle(); rule.onAllNodes(hasText(tab) and androidx.compose.ui.test.isSelected())[0].assertExists() }
         act(); settle(800)
         val b = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
         save(b, name)
@@ -207,6 +210,126 @@ class ShotsTest {
         rule.onNode(hasText(str(R.string.repeat_passcode))).assertDoesNotExist()
     }
     @Test fun pinError() = shot("pin_error", true, route = Route.Passcode) { rule.onNode(hasText(str(R.string.off))).performClick(); settle(); type("1234"); settle(); type("1235") }
+    @Test fun barChats() = shot("bar_chats", floating = true)
+    @Test fun barChatsDark() = shot("bar_chats_dark", true, floating = true)
+    @Test fun barNews() = shot("bar_news", floating = true, tab = str(R.string.news))
+    @Test fun barContacts() = shot("bar_contacts", floating = true, tab = str(R.string.contacts))
+    @Test fun barSelect() = shot("bar_select", floating = true) { rule.onAllNodes(hasText("Bobur Toshmatov"))[0].performTouchInput { longClick() }; settle(); rule.onNode(hasTestTag("floating_bar")).assertDoesNotExist() }
+    /** Tor ekran va katta yozuvda ham panel ekrandan chiqmaydi. */
+    @Config(qualifiers = "uz-w320dp-h700dp-xhdpi", fontScale = 1.5f)
+    @Test fun barNarrow() = shot("bar_narrow", floating = true, tab = str(R.string.settings)) { val b = rule.onNode(hasTestTag("floating_bar")).fetchSemanticsNode().boundsInRoot; org.junit.Assert.assertTrue("$b", b.left >= 0f && b.right <= 640f) }
+    /** Sozlamalarning oxirgi qatori suzuvchi panel ustida qoladi. */
+    @Test fun barSettingsEnd() = shot("bar_settings_end", floating = true, tab = str(R.string.settings)) {
+        repeat(3) { swipe() }
+        val row = rule.onNode(hasText(str(R.string.about))).fetchSemanticsNode().boundsInRoot
+        val bar = rule.onNode(hasTestTag("floating_bar")).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("$row $bar", row.bottom <= bar.top)
+    }
+    @Test fun barSetting() = shot("bar_setting", route = Route.Appearance) { swipe(); rule.onNode(hasText(str(R.string.floating_bar))).assertExists() }
+
+    private val backs get() = rule.activity.onBackPressedDispatcher
+    private fun ev(p: Float, edge: Int = androidx.activity.BackEventCompat.EDGE_LEFT) = androidx.activity.BackEventCompat(p * 700f, 800f, p, edge)
+    /** Haqiqiy barmoq kabi 0 dan boshlab asta suradi. */
+    private fun pull(p: Float) { rule.runOnUiThread { backs.dispatchOnBackStarted(ev(0f)) }; settle(100); for (k in 1..5) { rule.runOnUiThread { backs.dispatchOnBackProgressed(ev(p * k / 5)) }; settle(100) } }
+    private val inChats get() = rule.onAllNodes(hasText("Dilnoza Karimova")).fetchSemanticsNodes().isNotEmpty()
+    private val inSettings get() = rule.onAllNodes(hasText(str(R.string.data_storage))).fetchSemanticsNodes().isNotEmpty()
+    /** Orqaga surilayotganda ikkala sahifa ham ko'rinadi: Chatlar chapdan kiryapti, Sozlamalar o'ngga ketyapti; panelda belgilar yarim yongan. */
+    @Test fun tabBackHalf() = shot("tab_back_half", tab = str(R.string.settings)) { org.junit.Assert.assertFalse(inChats); pull(.5f); settle(300); org.junit.Assert.assertTrue("chatlar $inChats sozlamalar $inSettings", inChats && inSettings) }
+    @Test fun tabBackPeek() = shot("tab_back_peek", tab = str(R.string.settings)) { pull(.2f); settle(300) }
+    /** Yangiliklar Chatlarning chapida: u chapga ketadi, Chatlar o'ngdan kiradi. */
+    @Test fun tabBackNews() = shot("tab_back_news", tab = str(R.string.news), floating = true) { pull(.3f); settle(300); org.junit.Assert.assertTrue(rule.onAllNodes(hasText("Dilnoza Karimova"))[0].fetchSemanticsNode().positionInRoot.x > 300f) }
+    /** Panel tartibi: Yangiliklar, Chatlar, Kontaktlar, Sozlamalar; ilova Chatlardan ochiladi. */
+    @Test fun tabOrder() = shot("tab_order") {
+        org.junit.Assert.assertTrue(inChats)
+        val x = listOf(R.string.news, R.string.chats, R.string.contacts, R.string.settings).map { id -> rule.onAllNodes(hasText(str(id)) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected))[0].fetchSemanticsNode().boundsInRoot.left }
+        org.junit.Assert.assertEquals(x.sorted(), x)
+    }
+    @Test fun tabBackHalfBar() = shot("tab_back_half_bar", true, floating = true, tab = str(R.string.contacts)) { pull(.35f); settle(300) }
+    @Test fun tabBackDone() = shot("tab_back_done", tab = str(R.string.settings)) { pull(.5f); settle(200); rule.runOnUiThread { backs.onBackPressed() }; settle(); org.junit.Assert.assertTrue("chatlar=$inChats sozlamalar=$inSettings", inChats && !inSettings) }
+    @Test fun tabBackNewsDone() = shot("tab_back_news_done", tab = str(R.string.news), floating = true) { pull(.4f); settle(200); rule.runOnUiThread { backs.onBackPressed() }; settle(); org.junit.Assert.assertTrue(inChats); rule.onNode(hasText(str(R.string.chats)) and androidx.compose.ui.test.isSelected()).assertExists() }
+    @Test fun tabBackCancel() = shot("tab_back_cancel", tab = str(R.string.settings)) {
+        pull(.5f); settle(200); rule.runOnUiThread { backs.dispatchOnBackCancelled() }; settle(); org.junit.Assert.assertTrue(!inChats && inSettings)
+        // Bekor qilingandan keyin yana ishlaydi
+        pull(.3f); settle(200); org.junit.Assert.assertTrue(inChats); rule.runOnUiThread { backs.dispatchOnBackCancelled() }; settle()
+    }
+    /** So'nish tugamasdan boshqa bo'lim bosilsa - o'sha bo'lim qoladi. */
+    @Test fun tabBackTap() = shot("tab_back_tap", tab = str(R.string.settings)) {
+        pull(.3f); settle(200); rule.runOnUiThread { backs.onBackPressed() }; settle(100)
+        rule.onAllNodes(hasText(str(R.string.contacts)))[0].performClick(); settle(); org.junit.Assert.assertTrue(!inSettings && !inChats)
+    }
+    private val land get() = uz.messa.app.ui.Landing
+    private fun frames(name: String, vararg at: Long) { var was = 0L; for (x in at) { settle(x - was); was = x; save(rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(), "${name}_$x") } }
+    private fun draw() { rule.onAllNodes(isRoot())[0].captureToImage() }
+    private fun back() = rule.runOnUiThread { backs.onBackPressed() }
+    private fun tapRow() = rule.onAllNodes(hasText("Mahalla futbol jamoasi"))[0].performClick()
+    /** Parvozdan keyin hech bir element yashirin qolmaydi. */
+    private fun allShown() = org.junit.Assert.assertEquals("", land.nodes.filter { it.hidden }.joinToString { "${it.key} ${it.part} page=${it.page} attached=${it.at?.isAttached}" })
+    /** Qator bosilganda o'zi kattalashib chatga aylanadi, orqaga qaytganda yana qatorga. */
+    @Test fun landOpenClose() = shot("land_done", pre = { Fake.history(Fake.GROUP) }) {
+        tapRow(); frames("land_open", 100, 200, 300); settle(); org.junit.Assert.assertFalse(inChats); allShown()
+        back(); frames("land_close", 100, 200, 300); settle(); org.junit.Assert.assertTrue(inChats); allShown()
+    }
+    /** Ochilish tugamasdan qaytilsa ham o'sha qatorga yopiladi: yon tomonga chiqib ketmaydi. */
+    @Test fun landQuickBack() = shot("land_quick") {
+        for (wait in listOf(100L, 200L, 300L, 500L, 900L)) {
+            tapRow(); settle(wait); draw(); back(); settle(100); draw(); frames("land_quick_$wait", 100)
+            org.junit.Assert.assertNotNull("$wait", land.mode); settle(); org.junit.Assert.assertTrue("$wait", inChats); draw(); allShown()
+        }
+    }
+    /** Barmoq bilan: barmoq ekranda turganda faqat kichrayadi, qo'yib yuborilganda qatorga aylanadi; bekor qilinsa chat joyida qoladi. */
+    @Test fun landPull() = shot("land_pull", true, route = Route.Chat(Fake.GROUP), floating = true, pre = { Fake.history(Fake.GROUP) }) {
+        pull(.3f); frames("land_pull", 200); rule.runOnUiThread { backs.dispatchOnBackProgressed(ev(.55f)) }; frames("land_pull_more", 200)
+        org.junit.Assert.assertEquals("barmoq bilan bir xil", .55f, land.drawn, .03f); org.junit.Assert.assertEquals(0f, land.down, .001f)
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }; frames("land_cancel", 200, 400, 600); settle(); org.junit.Assert.assertFalse(inChats); allShown()
+        pull(.3f); draw(); back(); frames("land_pull_go", 200); org.junit.Assert.assertTrue("qo'yib yuborilgach davom etadi: ${land.down}", land.down > .05f && land.down < .99f)
+        frames("land_pull_go_on", 200); settle(); org.junit.Assert.assertTrue(inChats); allShown()
+    }
+    /** Kichik pleyer kattalashib ochiladi va yana kichik pleyerga yopiladi: muqova uchib o'tadi. Pastga tortish ham shunday. */
+    @Suppress("UNCHECKED_CAST")
+    @Test fun landPlayer() {
+        val flow = uz.messa.app.ui.media.AudioPlayer::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(MessaApp.instance.audio) as kotlinx.coroutines.flow.MutableStateFlow<uz.messa.app.ui.media.AudioState>
+        shot("land_player", pre = {
+            Fake.fullProfile(); val q = Fake.tracks()
+            flow.value = uz.messa.app.ui.media.AudioState(q[1].key, true, .4f, 80, title = q[1].title, artist = q[1].artist, track = q[1], index = 1, count = q.size, durationSec = q[1].duration)
+        }) {
+            rule.onAllNodes(hasText(flow.value.title))[0].performClick(); frames("land_player_open", 100, 200, 300); settle(); org.junit.Assert.assertFalse(inChats); allShown()
+            back(); frames("land_player_close", 100, 200, 300); settle(); org.junit.Assert.assertTrue(inChats); allShown()
+            rule.onAllNodes(hasText(flow.value.title))[0].performClick(); settle()
+            val root = rule.onAllNodes(isRoot())[0]
+            root.performTouchInput { down(androidx.compose.ui.geometry.Offset(width * .5f, 300f)) }
+            for (k in 1..12) { root.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, 40f)) }; settle(100); draw() }
+            frames("land_player_drag", 100); org.junit.Assert.assertEquals("sahifa barmoq ostida", 480f / 1700f, land.drawn, .05f)
+            root.performTouchInput { up() }; frames("land_player_drop", 100, 300); settle(); org.junit.Assert.assertTrue(inChats); allShown()
+        }
+        flow.value = uz.messa.app.ui.media.AudioState()
+    }
+    /** Oddiy sahifa ham barmoq qo'yib yuborilganda birdan yo'qolmay, chiqib ketguncha ko'rinib turadi. */
+    @Test fun releaseKeepsPage() = shot("release_page", route = Route.Privacy) {
+        pull(.3f); rule.runOnUiThread { backs.onBackPressed() }; frames("release_page", 200)
+        rule.onAllNodes(hasText(str(R.string.blocked_users)))[0].assertExists(); settle(); org.junit.Assert.assertTrue(inChats); rule.onNode(hasText(str(R.string.blocked_users))).assertDoesNotExist()
+    }
+    /** Ro'yxatda ko'rinmaydigan chat o'z joyida kichrayib so'nadi. */
+    @Test fun landNoRow() = shot("land_norow", route = Route.Chat(987654L)) { back(); frames("land_norow", 200); settle(); org.junit.Assert.assertTrue(inChats) }
+    private fun tick(ms: Long) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(ms); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)); Thread.sleep(4) }
+    /** Qo'nish paytida birorta kadrda ham qator yo'qolib-paydo bo'lmaydi: kadrma-kadr solishtiriladi. */
+    private fun smooth(name: String, y0: Int, h: Int) {
+        val seen = ArrayList<Triple<Int, Float, Bitmap>>()
+        repeat(60) { i -> tick(16); val b = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap(); if (land.down > .99f) seen += Triple(i * 16, land.down, Bitmap.createBitmap(b, 0, y0, b.width, h)) }
+        val end = seen.last().third
+        fun diff(a: Bitmap): Float { var n = 0; var all = 0; for (x in 0 until a.width step 4) for (y in 0 until a.height step 4) { all++; val p = a.getPixel(x, y); val q = end.getPixel(x, y); if (listOf(0, 8, 16).any { kotlin.math.abs((p shr it and 255) - (q shr it and 255)) > 40 }) n++ }; return n * 100f / all }
+        val near = seen.filter { it.second > .999f }
+        near.take(7).forEach { save(it.third, "${name}_${it.first}") }
+        val worst = near.maxOf { diff(it.third) }
+        org.junit.Assert.assertTrue("eng katta farq $worst% : " + near.take(12).map { "${it.first}:${diff(it.third)}" }, worst < 4f)
+    }
+    @Test fun landNoBlinkPop() = shot("land_end") { tapRow(); settle(); back(); smooth("land_end", 420, 340) }
+    @Test fun landNoBlinkPull() = shot("land_end_pull", true) { tapRow(); settle(); pull(.3f); draw(); back(); smooth("land_end_pull", 420, 340) }
+    /** Hikoyalar qatori yig'ilgan bo'lsa, chatdan qaytganda ham yig'ilgan turadi. */
+    @Test fun landKeepsScroll() = shot("land_scroll") {
+        drag(150f); val y = rule.onAllNodes(hasText("Bobur Toshmatov"))[0].fetchSemanticsNode().positionInRoot.y
+        rule.onAllNodes(hasText("Bobur Toshmatov"))[0].performClick(); settle(); back(); settle()
+        org.junit.Assert.assertEquals(y, rule.onAllNodes(hasText("Bobur Toshmatov"))[0].fetchSemanticsNode().positionInRoot.y, 1f)
+    }
     private val lock get() = uz.messa.app.ui.extra.AppLock
     /** PIN bo'lsa tepadagi tugma darhol qulflaydi, PIN bo'lmasa tugma yo'q. */
     @Test fun lockButton() = shot("lock_button", pin = lock.hash("1234"), pre = { lock.locked.value = false }) {

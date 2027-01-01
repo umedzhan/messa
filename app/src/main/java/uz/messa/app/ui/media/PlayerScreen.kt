@@ -93,7 +93,9 @@ import uz.messa.app.MessaApp
 import uz.messa.app.R
 import uz.messa.app.messa
 import uz.messa.app.td.Fmt
+import androidx.compose.ui.layout.onPlaced
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingPart
 import uz.messa.app.ui.common.BackButton
 import uz.messa.app.ui.common.EmptyState
 import uz.messa.app.ui.common.Ic
@@ -161,16 +163,28 @@ fun PlayerContent(s: AudioState, queue: List<Track>, a: AudioPlayer, close: () -
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var showQueue by remember { mutableStateOf(false) }
-    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    val input = remember { androidx.navigationevent.DirectNavigationEventInput() }
+    val place = remember { object { var at: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+    androidx.compose.runtime.DisposableEffect(dispatcher) { dispatcher?.addInput(input); onDispose { dispatcher?.removeInput(input) } }
     MaterialTheme(colorScheme = rememberCoverScheme(s.track)) {
         val c = MaterialTheme.colorScheme
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides c.onSurface) {
         Box(
-            Modifier.fillMaxSize().graphicsLayer { translationY = pull.value; alpha = 1f - (pull.value / size.height).coerceIn(0f, 1f) * .6f }.pointerInput(Unit) {
-                // Pastga tortilsa yopiladi
-                val limit = 120.dp.toPx()
-                fun settle() = scope.launch { if (pull.value > limit) close() else pull.animateTo(0f) }
-                detectVerticalDragGestures(onDragEnd = { settle() }, onDragCancel = { settle() }) { ch, dy -> ch.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
+            Modifier.fillMaxSize().onPlaced { place.at = it }.pointerInput(Unit) {
+                // Pastga tortilsa sahifa barmoq ostida yuradi, qo'yib yuborilsa kichik pleyerga aylanadi.
+                // Masofa ekranga nisbatan o'lchanadi: sahifaning o'zi siljigani uchun ichki o'lchov qaltiratardi
+                var y = 0f; var start = 0f; var on = false
+                fun screen(o: androidx.compose.ui.geometry.Offset) = place.at?.takeIf { it.isAttached }?.localToRoot(o) ?: o
+                val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                fun event(p: Float) = androidx.navigationevent.NavigationEvent(progress = p, swipeEdge = androidx.navigationevent.NavigationEvent.EDGE_NONE)
+                fun finish(ok: Boolean) { if (on) { on = false; if (ok && (y > 110.dp.toPx() || speed.calculateVelocity().y > 1200f && y > 24.dp.toPx())) input.backCompleted() else input.backCancelled() } }
+                detectVerticalDragGestures(onDragStart = { y = 0f; start = screen(it).y; speed.resetTracking() }, onDragEnd = { finish(true) }, onDragCancel = { finish(false) }) { ch, _ ->
+                    val now = screen(ch.position)
+                    ch.consume(); y = (now.y - start).coerceAtLeast(0f); speed.addPosition(ch.uptimeMillis, now)
+                    if (!on && y > 0f) { on = true; input.backStarted(event(0f)) }
+                    if (on) input.backProgressed(event((y / size.height).coerceIn(0f, 1f)))
+                }
             }.background(c.surface),
         ) {
             val bg = s.track?.let { Artwork.cached(it.fileId)?.first }
@@ -240,7 +254,7 @@ private fun Covers(s: AudioState, queue: List<Track>, a: AudioPlayer, modifier: 
     HorizontalPager(pager, modifier.edgeSwipe(pager), key = { list.getOrNull(it)?.key ?: it }) { i ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), Alignment.Center) {
             val side = minOf(maxWidth, maxHeight, 420.dp)
-            Cover(list.getOrNull(i), side, androidx.compose.foundation.shape.RoundedCornerShape(36.dp), s.playing, Modifier.graphicsLayer { scaleX = zoom; scaleY = zoom })
+            Cover(list.getOrNull(i), side, androidx.compose.foundation.shape.RoundedCornerShape(36.dp), s.playing, Modifier.graphicsLayer { scaleX = zoom; scaleY = zoom }.then(if (i == at) Modifier.landingPart(uz.messa.app.ui.Landing.PLAYER, "cover", page = true) else Modifier))
         }
     }
 }

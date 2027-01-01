@@ -1309,4 +1309,7 @@
     <string name="qr_no_nft">Sizda hali NFT sovğa yöq</string>
     <string name="qr_temporary">Vaqtinçalik havola</string>
     <string name="lock_now">Ilovani qulflaş</string>
+    <string name="bottom_bar">Pastki panel</string>
+    <string name="floating_bar">Suzib turadigan panel</string>
+    <string name="floating_bar_sub">Çatlar va sahifalar panel ostidan ötib turadi</string>
 </resources>

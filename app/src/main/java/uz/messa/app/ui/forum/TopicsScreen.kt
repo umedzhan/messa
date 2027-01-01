@@ -67,6 +67,7 @@ import uz.messa.app.td.senderName
 import uz.messa.app.td.subtitle
 import uz.messa.app.td.title
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingSpot
 import uz.messa.app.ui.Route
 import uz.messa.app.ui.chat.PopupMenu
 import uz.messa.app.ui.chat.TopicIcon
@@ -217,7 +218,7 @@ private fun TopicRow(m: TopicsModel, t: TdApi.ForumTopic, index: Int, count: Int
     val muted = t.notificationSettings.let { !it.useDefaultMuteFor && it.muteFor > 0 }
     Box {
         SegmentedListItem(
-            { nav.go(Route.Chat(m.chatId, t.info.forumTopicId)) }, ListItemDefaults.segmentedShapes(index, count), Modifier.fillMaxWidth(),
+            { nav.go(Route.Chat(m.chatId, t.info.forumTopicId)) }, ListItemDefaults.segmentedShapes(index, count), Modifier.fillMaxWidth().landingSpot(uz.messa.app.ui.Landing.topic(m.chatId, t.info.forumTopicId), if (t.isPinned) c.surfaceContainerHigh else c.surfaceContainerLow, 16.dp),
             leadingContent = { TopicIcon(t.info, 48) },
             supportingContent = { t.lastMessage?.let { x -> val who = if (x.isOutgoing) t(R.string.you) else store.senderName(x.senderId).substringBefore(' '); Text("$who: ${store.preview(x.content)}".replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
             trailingContent = {

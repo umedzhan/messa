@@ -161,6 +161,8 @@ fun AppearanceScreen() {
         SliderRow(t(R.string.font_roundness), s.roundFont, 0f..100f, { "${it.roundToInt()}" }, 0, 3) { v -> set { it.copy(roundFont = v) } }
         SliderRow(t(R.string.message_text), s.textScale, .85f..1.5f, { "${(it * 100).roundToInt()}%" }, 1, 3) { v -> set { it.copy(textScale = v) } }
         SliderRow(t(R.string.bubble_corners), s.bubbleRadius, 6f..28f, { "${it.roundToInt()} dp" }, 2, 3) { v -> set { it.copy(bubbleRadius = v) } }
+        SectionTitle(t(R.string.bottom_bar))
+        SegmentedGroup(listOf(Row3(t(R.string.floating_bar), t(R.string.floating_bar_sub), R.drawable.ic_bottom_navigation, checked = s.floatingBar) { set { it.copy(floatingBar = !it.floatingBar) } }))
         SectionTitle(t(R.string.behavior))
         SegmentedGroup(
             listOf(

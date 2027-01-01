@@ -154,7 +154,8 @@ fun SettingsScreen(pad: PaddingValues) {
 
     if (gift) uz.messa.app.ui.bot.ChatPickerDialog(t(R.string.gift_choose_user), 1, { uz.messa.app.ui.bot.giftable(app.store, it) }, { gift = false }, t(R.string.next)) { l -> gift = false; giftTo = l.firstOrNull()?.let { uz.messa.app.td.Store.userId(it) } }
     giftTo?.let { id -> uz.messa.app.ui.bot.GiftShopSheet(TdApi.MessageSenderUser(id)) { giftTo = null } }
-    Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+    val bottom = pad.calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
         Scaffold(
             Modifier.nestedScroll(sb.nestedScrollConnection), contentWindowInsets = WindowInsets(0),
             topBar = {
@@ -176,7 +177,7 @@ fun SettingsScreen(pad: PaddingValues) {
                 )
             },
         ) { p ->
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(p).padding(top = 4.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(p).padding(top = 4.dp, bottom = 24.dp + bottom), Arrangement.spacedBy(16.dp)) {
                 ProfileCard(me, { emoji = true }) { nav.go(Route.MyProfile) }
 
                 val others = accounts.filter { it.index != current }
@@ -235,7 +236,7 @@ fun SettingsScreen(pad: PaddingValues) {
             }
         }
         AnimatedVisibility(searching, enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 12 }, exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
-            SettingsSearch({ lang = true }, { emoji = true }) { searching = false }
+            SettingsSearch(bottom, { lang = true }, { emoji = true }) { searching = false }
         }
     }
     if (emoji) EmojiStatusSheet(me?.emojiStatus) { emoji = false }
@@ -292,7 +293,7 @@ fun foldText(s: String): String = s.lowercase().replace("ş", "sh").replace("ç"
 private class Found(val title: String, val path: String?, val icon: Int, val hue: Hue, val go: () -> Unit)
 
 @Composable
-private fun SettingsSearch(language: () -> Unit, status: () -> Unit, close: () -> Unit) {
+private fun SettingsSearch(bottom: androidx.compose.ui.unit.Dp, language: () -> Unit, status: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val nav = LocalNav.current
     var q by rememberSaveable { mutableStateOf("") }
@@ -319,7 +320,7 @@ private fun SettingsSearch(language: () -> Unit, status: () -> Unit, close: () -
         put(R.string.data_storage, null, R.drawable.ic_storage, Hue.Green, at(Route.StorageUse)); put(R.string.clear_cache, data, R.drawable.ic_delete, Hue.Green, at(Route.StorageUse))
         put(R.string.auto_download, data, R.drawable.ic_download, Hue.Green, at(Route.AutoDownload)); put(R.string.proxy_title, data, R.drawable.ic_language, Hue.Green, at(Route.Proxy))
         put(R.string.appearance, null, R.drawable.ic_palette, Hue.Cyan, at(Route.Appearance))
-        listOf(R.string.theme to R.drawable.ic_dark_mode, R.string.color to R.drawable.ic_palette, R.string.message_text to R.drawable.ic_format_size, R.string.bubble_corners to R.drawable.ic_rounded_corner, R.string.compact_chat to R.drawable.ic_view_agenda, R.string.send_with_enter to R.drawable.ic_keyboard, R.string.autoplay_gifs_and_videos to R.drawable.ic_gif_box, R.string.app_icon to R.drawable.ic_auto_awesome)
+        listOf(R.string.theme to R.drawable.ic_dark_mode, R.string.color to R.drawable.ic_palette, R.string.message_text to R.drawable.ic_format_size, R.string.bubble_corners to R.drawable.ic_rounded_corner, R.string.compact_chat to R.drawable.ic_view_agenda, R.string.floating_bar to R.drawable.ic_bottom_navigation, R.string.send_with_enter to R.drawable.ic_keyboard, R.string.autoplay_gifs_and_videos to R.drawable.ic_gif_box, R.string.app_icon to R.drawable.ic_auto_awesome)
             .forEach { (s, i) -> put(s, look, i, Hue.Cyan, at(Route.Appearance)) }
         put(R.string.chat_wallpaper, look, R.drawable.ic_image, Hue.Cyan, at(Route.Wallpapers(0))); put(R.string.language, null, R.drawable.ic_translate, Hue.Purple, language)
         put(R.string.music, null, R.drawable.ic_music_note, Hue.Pink, at(Route.Music)); put(R.string.my_stickers, null, R.drawable.ic_sticker, Hue.Orange, at(Route.MyStickers))
@@ -337,7 +338,7 @@ private fun SettingsSearch(language: () -> Unit, status: () -> Unit, close: () -
                 trailingIcon = if (q.isEmpty()) null else ({ IcButton(R.drawable.ic_close, t(R.string.clear)) { q = "" } }),
             )
             if (shown.isEmpty()) EmptyState(R.drawable.ic_search, t(R.string.nothing_found), t(R.string.no_results_for_x, q.trim()))
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp + bottom), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 itemsIndexed(shown, { _, f -> f.title + "|" + f.path }) { i, f -> SegRow(Row3(f.title, f.path, f.icon, hue = f.hue) { close(); f.go() }, i, shown.size, Modifier.animateItem()) }
             }
         }

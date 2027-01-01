@@ -60,7 +60,10 @@ import uz.messa.app.td.Fmt
 import uz.messa.app.td.TdException
 import uz.messa.app.td.name
 import uz.messa.app.td.subtitle
+import uz.messa.app.ui.Landing
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingPart
+import uz.messa.app.ui.landingSpot
 import uz.messa.app.ui.Route
 import uz.messa.app.ui.chat.plain
 import uz.messa.app.ui.chats.ChatListModel
@@ -90,7 +93,8 @@ private fun contacts(reload: Int = 0): List<TdApi.User>? {
 @Composable
 private fun UserRow(u: TdApi.User, i: Int, n: Int, checked: Boolean? = null, onClick: () -> Unit) {
     SegmentedListItem(
-        onClick, ListItemDefaults.segmentedShapes(i, n), Modifier.padding(horizontal = 16.dp, vertical = 1.dp), leadingContent = { UserAvatar(u, 48.dp) },
+        onClick, ListItemDefaults.segmentedShapes(i, n), Modifier.padding(horizontal = 16.dp, vertical = 1.dp).landingSpot(Landing.chat(u.id), MaterialTheme.colorScheme.surfaceContainerLow, 16.dp),
+        leadingContent = { Box(Modifier.landingPart(Landing.chat(u.id), "avatar")) { UserAvatar(u, 48.dp) } },
         supportingContent = { Text(Fmt.status(u), color = if (u.status is TdApi.UserStatusOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingContent = checked?.let { c -> { Checkbox(c, null) } }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) { Text(u.name(), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -118,14 +122,14 @@ fun ContactsScreen(pad: PaddingValues) {
         if (ok) scope.launch { try { val n = importPhone(context); context.toast(t(R.string.x_contacts_are_on_telegram, n)); reload++ } catch (e: TdException) { context.toast(e.message.orEmpty()) } } else context.toast(t(R.string.contacts_permission_denied))
     }
     Scaffold(
-        Modifier.nestedScroll(sb.nestedScrollConnection).padding(bottom = pad.calculateBottomPadding()),
+        Modifier.nestedScroll(sb.nestedScrollConnection),
         topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.contacts), sb, list?.let { t(R.string.x_x_online, it.size, it.count { u -> u.status is TdApi.UserStatusOnline }) } ?: "…", actions = { uz.messa.app.ui.common.IcButton(R.drawable.ic_refresh, t(R.string.sync)) { perm.launch(Manifest.permission.READ_CONTACTS) } }) },
-        floatingActionButton = { androidx.compose.material3.SmallExtendedFloatingActionButton({ Text(t(R.string.add_contact)) }, { Ic(R.drawable.ic_person_add) }, { adding = true }, expanded = sb.state.overlappedFraction < .01f) },
+        floatingActionButton = { androidx.compose.material3.SmallExtendedFloatingActionButton({ Text(t(R.string.add_contact)) }, { Ic(R.drawable.ic_person_add) }, { adding = true }, Modifier.padding(bottom = pad.calculateBottomPadding()), expanded = sb.state.overlappedFraction < .01f) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
         when {
             list == null -> Box(Modifier.fillMaxSize(), androidx.compose.ui.Alignment.Center) { LoadingIndicator() }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding() + 8.dp, bottom = 120.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = p.calculateTopPadding() + 8.dp, bottom = 120.dp + pad.calculateBottomPadding())) {
                 // Qo'ng'iroqlar tarixi Kontaktlar ichida
                 item { SegmentedGroup(listOf(Row3(t(R.string.calls), icon = R.drawable.ic_call) { nav.go(Route.Calls) }), Modifier.padding(bottom = 16.dp)) }
                 if (list.isEmpty()) item { EmptyState(R.drawable.ic_contacts, t(R.string.no_contacts), t(R.string.sync_your_phone_book), Modifier.height(360.dp)) }

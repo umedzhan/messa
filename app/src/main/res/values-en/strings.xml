@@ -1309,4 +1309,7 @@
     <string name="qr_no_nft">You don\'t have any NFT gifts yet</string>
     <string name="qr_temporary">Temporary link</string>
     <string name="lock_now">Lock the app</string>
+    <string name="bottom_bar">Bottom bar</string>
+    <string name="floating_bar">Floating bar</string>
+    <string name="floating_bar_sub">Chats and pages scroll underneath it</string>
 </resources>

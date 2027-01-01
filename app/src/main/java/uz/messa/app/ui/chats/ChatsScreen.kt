@@ -114,7 +114,10 @@ import uz.messa.app.messa
 import uz.messa.app.td.Fmt
 import uz.messa.app.td.Store
 import uz.messa.app.td.title
+import uz.messa.app.ui.Landing
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingPart
+import uz.messa.app.ui.landingSpot
 import uz.messa.app.ui.Route
 import uz.messa.app.ui.chat.MiniPlayer
 import uz.messa.app.ui.common.ChatAvatar
@@ -142,7 +145,7 @@ fun openRow(): (Long) -> Unit {
 }
 
 @Composable
-fun ChatsScreen(bottomPadding: PaddingValues) {
+fun ChatsScreen(bottomPadding: PaddingValues, actionsBottom: androidx.compose.ui.unit.Dp = bottomPadding.calculateBottomPadding(), onSelecting: (Boolean) -> Unit = {}) {
     val app0 = LocalContext.current.messa
     val folders0 by app0.store.folders.collectAsState()
     val mainPos0 by app0.store.mainListPosition.collectAsState()
@@ -166,12 +169,14 @@ fun ChatsScreen(bottomPadding: PaddingValues) {
     var searching by rememberSaveable { mutableStateOf(false) }
     val selecting = m.selected.isNotEmpty()
     BackHandler(selecting) { m.selected = emptySet() }
+    androidx.compose.runtime.DisposableEffect(selecting) { onSelecting(selecting); onDispose { onSelecting(false) } }
     BackHandler(menu) { menu = false }
     BackHandler(searching) { searching = false }
 
     // Hikoyalar qatori ro'yxat bilan birga yig'iladi: avval u, keyin ro'yxat scroll bo'ladi
     val max = with(density) { 108.dp.toPx() }
-    var off by remember { mutableFloatStateOf(0f) }
+    // Saqlanadi: chatdan qaytganda ro'yxat qanday qolgan bo'lsa shunday turadi, chat o'z qatoriga aniq tushadi
+    var off by rememberSaveable { mutableFloatStateOf(0f) }
     val snap = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val collapse = remember(max) {
         object : NestedScrollConnection {
@@ -227,11 +232,11 @@ fun ChatsScreen(bottomPadding: PaddingValues) {
             !selecting && !searching, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPadding.calculateBottomPadding()),
             enter = fadeIn() + scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()), exit = fadeOut() + scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),
         ) { NewMenu(menu) { menu = it } }
-        SelectionToolbar(m, false, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding.calculateBottomPadding()))
+        SelectionToolbar(m, false, Modifier.align(Alignment.BottomCenter).padding(bottom = actionsBottom))
         AnimatedVisibility(
             searching, enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), .9f, TransformOrigin(.9f, .05f)),
             exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), .9f, TransformOrigin(.9f, .05f)),
-        ) { SearchOverlay { searching = false } }
+        ) { SearchOverlay(bottomPadding.calculateBottomPadding()) { searching = false } }
     }
 }
 
@@ -276,7 +281,7 @@ private fun Header(connection: TdApi.ConnectionState, fraction: Float, search: (
 }
 
 @Composable
-private fun SearchOverlay(close: () -> Unit) {
+private fun SearchOverlay(bottom: androidx.compose.ui.unit.Dp, close: () -> Unit) {
     val sm = viewModel { SearchModel() }
     var q by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
@@ -296,7 +301,7 @@ private fun SearchOverlay(close: () -> Unit) {
                     }
                 }
             }
-            SearchResults(sm, q, close)
+            SearchResults(sm, q, bottom, close)
         }
     }
 }
@@ -462,16 +467,16 @@ private fun ChatRowItem(m: ChatListModel, r: ChatRow, index: Int, count: Int, op
             selected = sel,
             onClick = { if (m.selected.isNotEmpty()) m.toggle(r.id) else open(r.id) },
             shapes = ListItemDefaults.segmentedShapes(index, count),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().landingSpot(Landing.chat(r.id), if (r.pinned) c.surfaceContainerHigh else c.surfaceContainerLow, 16.dp),
             onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); m.toggle(r.id) },
             colors = ListItemDefaults.segmentedColors(containerColor = if (r.pinned) c.surfaceContainerHigh else c.surfaceContainerLow),
             leadingContent = {
                 // Halqa bilan ham o'lcham 52dp: matnlar bir chiziqda turadi; onlayn nuqtasi halqa ustida, qirqilmaydi
                 if (r.story > 0 && !sel) Box {
-                    Box(Modifier.clip(avatarShape(chat)).clickable { nav.go(Route.StoryViewer(r.id)) }) { StoryRing(r.story == 2, avatarShape(chat)) { ChatAvatar(chat, 42.dp) } }
+                    Box(Modifier.clip(avatarShape(chat)).clickable { nav.go(Route.StoryViewer(r.id)) }) { StoryRing(r.story == 2, avatarShape(chat)) { Box(Modifier.landingPart(Landing.chat(r.id), "avatar")) { ChatAvatar(chat, 42.dp) } } }
                     if (r.online) uz.messa.app.ui.common.OnlineDot(52.dp, Modifier.align(Alignment.BottomEnd))
                 }
-                else ChatAvatar(chat, 52.dp, selected = sel, online = r.online)
+                else Box(Modifier.landingPart(Landing.chat(r.id), "avatar")) { ChatAvatar(chat, 52.dp, selected = sel, online = r.online) }
             },
             supportingContent = {
                 Text(
@@ -576,13 +581,13 @@ fun SelectionToolbar(m: ChatListModel, archive: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchResults(sm: SearchModel, query: String, close: () -> Unit) {
+private fun SearchResults(sm: SearchModel, query: String, bottom: androidx.compose.ui.unit.Dp, close: () -> Unit) {
     val app = LocalContext.current.messa
     val nav = LocalNav.current
     val open = openRow()
     val r = sm.result
     val c = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + bottom)) {
         if (r.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) }
         fun chats(title: String, ids: List<Long>) {
             if (ids.isEmpty()) return
@@ -590,8 +595,8 @@ private fun SearchResults(sm: SearchModel, query: String, close: () -> Unit) {
             itemsIndexed(ids, { _, id -> "$title$id" }) { i, id ->
                 val chat = app.store.chats[id]
                 SegmentedListItem(
-                    { app.td.post(TdApi.AddRecentlyFoundChat(id)); close(); open(id) }, ListItemDefaults.segmentedShapes(i, ids.size), Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
-                    leadingContent = { ChatAvatar(chat, 44.dp) },
+                    { app.td.post(TdApi.AddRecentlyFoundChat(id)); close(); open(id) }, ListItemDefaults.segmentedShapes(i, ids.size), Modifier.padding(horizontal = 16.dp, vertical = 1.dp).landingSpot(Landing.chat(id), c.surfaceContainerLow, 16.dp),
+                    leadingContent = { Box(Modifier.landingPart(Landing.chat(id), "avatar")) { ChatAvatar(chat, 44.dp) } },
                     supportingContent = { Text(chat?.let { ch -> (app.store.supergroup(ch)?.usernames ?: app.store.user(ch)?.usernames)?.activeUsernames?.firstOrNull()?.let { "@$it" } } ?: "", maxLines = 1) },
                     colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerLow),
                 ) { Text(chat?.let { app.store.title(it) }.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -604,7 +609,7 @@ private fun SearchResults(sm: SearchModel, query: String, close: () -> Unit) {
             itemsIndexed(r.messages, { _, x -> "m${x.chatId}_${x.id}" }) { i, x ->
                 val chat = app.store.chats[x.chatId]
                 SegmentedListItem(
-                    { close(); nav.openChat(x.chatId, (x.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0, x.id) }, ListItemDefaults.segmentedShapes(i, r.messages.size), Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+                    { close(); nav.openChat(x.chatId, (x.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0, x.id) }, ListItemDefaults.segmentedShapes(i, r.messages.size), Modifier.padding(horizontal = 16.dp, vertical = 1.dp).landingSpot(Landing.post(x.chatId, x.id), c.surfaceContainerLow, 16.dp),
                     leadingContent = { ChatAvatar(chat, 44.dp) },
                     supportingContent = { PreviewText(x.content, style = MaterialTheme.typography.bodyMedium, maxLines = 2) },
                     trailingContent = { Text(Fmt.short(x.date), style = MaterialTheme.typography.labelMedium) },

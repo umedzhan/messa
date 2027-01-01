@@ -1309,4 +1309,7 @@
     <string name="qr_no_nft">Шумо ҳоло тӯҳфаи NFT надоред</string>
     <string name="qr_temporary">Пайванди муваққатӣ</string>
     <string name="lock_now">Қулф кардани барнома</string>
+    <string name="bottom_bar">Панели поён</string>
+    <string name="floating_bar">Панели шинокунанда</string>
+    <string name="floating_bar_sub">Чатҳо ва саҳифаҳо аз зери он мегузаранд</string>
 </resources>

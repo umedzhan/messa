@@ -78,6 +78,7 @@ import uz.messa.app.td.preview
 import uz.messa.app.td.service
 import uz.messa.app.td.title
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingSpot
 import uz.messa.app.ui.Route
 import uz.messa.app.ui.chat.FormattedTextView
 import uz.messa.app.ui.chat.PlayBadge
@@ -257,7 +258,6 @@ fun NewsScreen(pad: PaddingValues) {
     }
     val shown = if (q.isNotBlank()) found else posts
     Scaffold(
-        Modifier.padding(bottom = pad.calculateBottomPadding()),
         topBar = { uz.messa.app.ui.common.TabTopBar(t(R.string.news), null) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { p ->
@@ -267,7 +267,7 @@ fun NewsScreen(pad: PaddingValues) {
                 Modifier.fillMaxSize().nestedScroll(guard).pointerInput(guard) {
                     awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); guard.blocked = state.canScrollBackward }
                 },
-                state, contentPadding = PaddingValues(bottom = 24.dp),
+                state, contentPadding = PaddingValues(bottom = 24.dp + pad.calculateBottomPadding()),
             ) {
                 item {
                     OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), placeholder = { Text(t(R.string.search_posts)) }, leadingIcon = { Ic(R.drawable.ic_search) }, singleLine = true, shape = CircleShape, colors = uz.messa.app.ui.common.searchColors())
@@ -308,7 +308,7 @@ private fun PostCard(post: Post, onLink: (uz.messa.app.ui.common.Link) -> Unit, 
     val long = text != null && text.text.length > LIMIT
     // Uzun post: birinchi bosish matnni to'liq ochadi, ikkinchisi postni kanalda ochadi
     var expanded by rememberSaveable(post.key) { mutableStateOf(false) }
-    Surface({ if (long && !expanded) expanded = true else open() }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerLow) {
+    Surface({ if (long && !expanded) expanded = true else open() }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).landingSpot(uz.messa.app.ui.Landing.post(m.chatId, m.id), cs.surfaceContainerLow, 28.dp), shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ChatAvatar(chat, 40.dp, Modifier.clickable { nav.go(Route.Profile(m.chatId)) })

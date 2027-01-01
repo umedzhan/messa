@@ -86,7 +86,7 @@ fun StickerView(s: TdApi.Sticker, modifier: Modifier = Modifier, animate: Boolea
             val f = rememberTdFile(s.sticker)
             val path = f?.path
             val json by produceState<String?>(null, path) {
-                value = path?.let { p -> withContext(Dispatchers.IO) { runCatching { GZIPInputStream(File(p).inputStream()).bufferedReader().use { it.readText() } }.getOrNull() } }
+                value = path?.let { p -> withContext(Dispatchers.IO) { runCatching { GZIPInputStream(File(p).inputStream()).bufferedReader().use { it.readText() }.let(::safeLottie) }.getOrNull() } }
             }
             val j = json
             if (j != null) {

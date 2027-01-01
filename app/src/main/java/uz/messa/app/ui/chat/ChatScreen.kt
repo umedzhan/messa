@@ -120,6 +120,8 @@ import uz.messa.app.td.subtitle
 import uz.messa.app.td.title
 import uz.messa.app.td.typingText
 import uz.messa.app.ui.LocalNav
+import uz.messa.app.ui.landingPart
+import uz.messa.app.ui.landingSpot
 import uz.messa.app.ui.Route
 import uz.messa.app.ui.chats.setMuted
 import uz.messa.app.ui.common.BackButton
@@ -319,7 +321,7 @@ private fun ChatTopBar(model: ChatModel, chat: TdApi.Chat?, rev: Long, search: (
     TopAppBar(
         {
             Row(Modifier.clip(MaterialTheme.shapes.large).clickable { if (model.topicId != 0) nav.go(Route.Topics(model.chatId)) else nav.go(Route.Profile(model.chatId)) }.padding(4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (model.topicId != 0) TopicIcon(model.topic, 44) else ChatAvatar(chat, 44.dp, online = chat?.let { store.user(it)?.status } is TdApi.UserStatusOnline && !store.isSelf(chat))
+                if (model.topicId != 0) TopicIcon(model.topic, 44) else Box(Modifier.landingPart(uz.messa.app.ui.Landing.chat(model.chatId), "avatar", page = true)) { ChatAvatar(chat, 44.dp, online = chat?.let { store.user(it)?.status } is TdApi.UserStatusOnline && !store.isSelf(chat)) }
                 Column(Modifier.padding(start = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (chat?.type is TdApi.ChatTypeSecret) { Ic(R.drawable.ic_lock_fill, t(R.string.secret), Modifier.size(16.dp), MaterialTheme.colorScheme.tertiary); Spacer(Modifier.width(4.dp)) }
@@ -501,10 +503,10 @@ fun MiniPlayer() {
     val nav = LocalNav.current
     val s by app.audio.state.collectAsState()
     AnimatedVisibility(s.key.isNotEmpty()) {
-        Surface({ nav.go(Route.Player) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Surface({ nav.go(Route.Player) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).landingSpot(uz.messa.app.ui.Landing.PLAYER, MaterialTheme.colorScheme.tertiaryContainer, 28.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
             Column {
                 Row(Modifier.padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    uz.messa.app.ui.media.Cover(s.track, 40.dp, MaterialShapes.Cookie9Sided.toShape(), s.playing)
+                    uz.messa.app.ui.media.Cover(s.track, 40.dp, MaterialShapes.Cookie9Sided.toShape(), s.playing, Modifier.landingPart(uz.messa.app.ui.Landing.PLAYER, "cover"))
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(s.title.ifEmpty { t(R.string.audio) }, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (s.artist.isNotEmpty()) Text(s.artist, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
